@@ -1,0 +1,10 @@
+.env
+*.log
+data/
+.local/
+.github/modernize/
+backend/target/
+frontend/node_modules/
+frontend/dist/
+*.zip
+

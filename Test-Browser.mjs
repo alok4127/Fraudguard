@@ -1,0 +1,260 @@
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {existsSync} from 'node:fs'
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
+import {createServer} from 'node:net'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout as sleep} from 'node:timers/promises'
+import {randomUUID} from 'node:crypto'
+
+const chrome = process.env.FG_BROWSER || [
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+].find(existsSync)
+assert.ok(chrome, 'Set FG_BROWSER to a Chrome or Edge executable')
+const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'java') : 'java'
+const jar = 'backend/target/fraudguard-1.0.0.jar'
+assert.ok(existsSync(jar), 'Build FraudGuard and run this check from the project root')
+
+async function waitFor(probe, description, timeout = 15_000) {
+  const end = Date.now() + timeout
+  do {
+    const result = await probe()
+    if (result) return result
+    await sleep(125)
+  } while (Date.now() < end)
+  throw new Error('Timed out waiting for ' + description)
+}
+
+async function stop(process) {
+  if (!process || process.exitCode !== null || process.signalCode !== null) return
+  const terminated = once(process, 'exit')
+  process.kill()
+  await terminated
+}
+
+const listener = createServer()
+listener.listen(0, '127.0.0.1')
+await once(listener, 'listening')
+const {port} = listener.address()
+await new Promise(resolve => listener.close(resolve))
+const origin = 'http://127.0.0.1:' + port
+const root = await mkdtemp(join(tmpdir(), 'fraudguard-browser-'))
+const password = randomUUID()
+let backend, browser, socket
+let logs = ''
+let browserLogs = ''
+
+try {
+  backend = spawn(java, ['-jar', jar], {
+    windowsHide: true,
+    env: {
+      ...process.env, PORT: String(port), BIND_ADDRESS: '127.0.0.1', COOKIE_SECURE: 'false',
+      DATABASE_URL: 'jdbc:h2:mem:browser;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1',
+      DB_USER: 'sa', DB_PASSWORD: '', FG_SEED: 'false', FG_LIVE_DEMO: 'true',
+      FG_ADMIN_PASSWORD: password, FG_ANALYST_PASSWORD: randomUUID(), FG_REVIEWER_PASSWORD: randomUUID(),
+    },
+  })
+  backend.on('error', error => {logs = error.message})
+  for (const output of [backend.stdout, backend.stderr]) {
+    output.on('data', buffer => {logs = (logs + buffer.toString()).slice(-4500)})
+  }
+  browser = spawn(chrome, [
+    '--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-gpu',
+    '--remote-debugging-port=0', '--user-data-dir=' + root, 'about:blank',
+  ], {windowsHide: true, stdio: ['ignore', 'ignore', 'pipe']})
+  let browserError
+  browser.on('error', error => {browserError = error})
+  browser.stderr.on('data', buffer => {browserLogs = (browserLogs + buffer.toString()).slice(-3500)})
+
+  const debuggingPort = await waitFor(async () => {
+    if (browserError) throw browserError
+    if (browser.exitCode !== null) throw new Error('Browser exited during startup')
+    const metadata = await readFile(join(root, 'DevToolsActivePort'), 'utf8').catch(() => '')
+    return Number(metadata.split('\n')[0])
+  }, 'Chrome debugging port')
+  const targets = await (await fetch('http://127.0.0.1:' + debuggingPort + '/json/list')).json()
+  const page = targets.find(target => target.type === 'page')
+  assert.ok(page, 'Chrome must have a page target')
+  socket = new WebSocket(page.webSocketDebuggerUrl)
+  await once(socket, 'open')
+  const pending = new Map()
+  const runtimeErrors = []
+  let sequence = 0
+  socket.addEventListener('message', message => {
+    const event = JSON.parse(message.data)
+    if (event.method === 'Runtime.exceptionThrown') {
+      runtimeErrors.push(event.params.exceptionDetails.exception?.description ?? event.params.exceptionDetails.text)
+    }
+    const resolve = pending.get(event.id)
+    if (resolve) {
+      pending.delete(event.id)
+      resolve(event)
+    }
+  })
+
+  async function send(method, params = {}) {
+    const id = ++sequence
+    const reply = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        pending.delete(id)
+        reject(new Error('Chrome did not respond to ' + method))
+      }, 10_000)
+      pending.set(id, event => {clearTimeout(timeout); resolve(event)})
+      socket.send(JSON.stringify({id, method, params}))
+    })
+    assert.ok(!reply.error, JSON.stringify(reply.error))
+    return reply.result
+  }
+
+  const run = async expression => {
+    const evaluation = await send('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true})
+    assert.ok(!evaluation.exceptionDetails, JSON.stringify(evaluation.exceptionDetails))
+    return evaluation.result.value
+  }
+  const invoke = (fn, ...args) => run('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')')
+  const text = (selector, value) => waitFor(
+    () => invoke((selector, value) => [...document.querySelectorAll(selector)]
+      .some(element => element.textContent.includes(value)), selector, value),
+    value,
+  )
+  const click = async (selector, value = '') => {
+    const clicked = await invoke((selector, value) => {
+      const control = [...document.querySelectorAll(selector)].find(element =>
+        !element.disabled && (!value || element.textContent.trim() === value))
+      if (!control) return false
+      control.click()
+      return true
+    }, selector, value)
+    assert.ok(clicked, 'Missing control: ' + selector + ' ' + value)
+  }
+  const fill = (selector, value) => invoke((selector, value) => {
+    const element = document.querySelector(selector)
+    element.value = value
+    element.dispatchEvent(new Event('change', {bubbles: true}))
+  }, selector, value)
+  const screenshot = async name => {
+    if (!process.env.FG_BROWSER_SCREENSHOTS) return
+    await invoke(async () => {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      await Promise.allSettled(document.getAnimations().map(animation => animation.finished))
+    })
+    const location = process.env.FG_BROWSER_SCREENSHOTS
+    await mkdir(location, {recursive: true})
+    const {data} = await send('Page.captureScreenshot', {format: 'png'})
+    await writeFile(join(location, name + '.png'), Buffer.from(data, 'base64'))
+  }
+
+  await send('Runtime.enable')
+  await send('Page.enable')
+  await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 980, deviceScaleFactor: 1, mobile: false})
+  await waitFor(async () => {
+    if (backend.exitCode !== null) throw new Error('FraudGuard exited during startup')
+    return fetch(origin + '/api/ready').then(response => response.ok).catch(() => false)
+  }, 'FraudGuard startup', 45_000)
+  await send('Page.navigate', {url: origin})
+  await text('h2', 'Sign in to FraudGuard')
+  await fill('[name=username]', 'admin')
+  await fill('[name=password]', password)
+  await click('button', 'Sign in')
+  await text('h1', 'Risk overview')
+  await text('.env', 'Live feed')
+  await text('.freshness', 'Auto simulation on')
+
+  await waitFor(() => run("Number(document.querySelector('.tiles dd')?.textContent) > 0"),
+    'an automatically generated payment in the dashboard', 25_000)
+  await waitFor(() => run("[...document.querySelectorAll('.bar')].some(bar => /[1-9]\\d* payments?/.test(bar.getAttribute('aria-label')))"),
+    'a populated live activity bucket')
+  await click('.selector button', '24h')
+  assert.equal(await run("document.querySelectorAll('.bar').length"), 24)
+  assert.ok(await run("[...document.querySelectorAll('.bar')].some(bar => /[1-9]\\d* payments?/.test(bar.getAttribute('aria-label')))"))
+  await fill('[aria-label="Color theme"]', 'light')
+  await screenshot('overview-light')
+
+  await click('nav a', 'Simulator')
+  await text('h2', 'Combined risk')
+  await invoke(() => [...document.querySelectorAll('.scenario')].find(card =>
+    card.querySelector('h2').textContent === 'Combined risk').querySelector('button').click())
+  await text('h2', 'Generated payments')
+  await click('.generated-list li:last-child a')
+  await text('h1', 'Transaction detail')
+  await text('h2', 'Contributing signals')
+  await text('.actions a', 'Open linked case')
+  await click('.actions a', 'Open linked case')
+  await text('h1', 'Case investigation')
+  await text('.tiles dd', 'Unassigned')
+  await click('button', 'Claim case')
+  await text('.tiles dd', 'admin')
+
+  for (const [action, status] of [
+    ['IN_REVIEW', 'In review'], ['CONFIRMED_SUSPICIOUS', 'Confirmed suspicious'], ['CLOSED', 'Closed'],
+  ]) {
+    await fill('[name=action]', action)
+    await fill('[name=note]', 'Browser verified ' + status)
+    await click('button', 'Record action')
+    await text('.tiles dd', status)
+    await text('.timeline span', 'Browser verified ' + status)
+  }
+  assert.equal(await run("document.querySelector('[name=action]') === null"), true)
+  await screenshot('case-closed')
+
+  const closedCase = await run("document.querySelector('.case-id').textContent")
+  await click('nav a', 'Case queue')
+  await text('h2', 'Investigation queue')
+  assert.equal(await run("document.querySelector('.queue-filter select').value"), 'active')
+  await fill('.queue-filter select', 'closed')
+  await waitFor(() => invoke(id => [...document.querySelectorAll('table a')]
+    .some(link => link.getAttribute('href') === '/cases/' + id), closedCase), 'closed case in the archive view')
+
+  await click('nav a', 'Analytics')
+  await text('h2', 'Threshold comparison')
+  await click('.threshold-controls button:first-child')
+  await text('.threshold-controls small', 'Preview threshold')
+  assert.equal(await run("document.querySelectorAll('.benchmark-bars dd strong').length"), 3)
+  await screenshot('analytics')
+
+  await click('nav a', 'Overview')
+  await text('h2', 'Transaction activity')
+  await fill('[aria-label="Color theme"]', 'dark')
+  await send('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 1, mobile: true})
+  await click('.menubtn')
+  assert.equal(await run("document.querySelector('.menubtn').getAttribute('aria-expanded')"), 'true')
+  await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', windowsVirtualKeyCode: 27})
+  assert.equal(await run("document.querySelector('.menubtn').getAttribute('aria-expanded')"), 'false')
+  assert.equal(await run("document.activeElement.className"), 'menubtn')
+  await waitFor(() => run("getComputedStyle(document.querySelector('#workspace-nav')).visibility === 'hidden'"), 'the drawer to finish closing')
+  assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'))
+  assert.equal(await run("[...document.querySelectorAll('.chart-axis span')].filter(node => node.getClientRects().length).length"), 3)
+  await run("document.querySelector('.bar[tabindex=\"0\"]').focus()")
+  await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Home', windowsVirtualKeyCode: 36})
+  assert.ok(await run("document.activeElement === document.querySelector('.bar:first-child')"))
+  await screenshot('overview-mobile-dark')
+
+  await send('Network.enable')
+  await send('Network.emulateNetworkConditions', {offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0})
+  await text('.env', 'Offline')
+  await text('.freshness', 'Showing last snapshot')
+  assert.ok(await run("document.querySelector('.tiles dd') !== null"))
+  await send('Network.emulateNetworkConditions', {offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1})
+  await text('.env', 'Live feed')
+  await text('.freshness', 'Ledger synced')
+  assert.equal(await run("document.documentElement.dataset.theme"), 'dark')
+
+  await send('Network.setBlockedURLs', {urls: [origin + '/api/stream']})
+  await send('Page.reload')
+  await text('.env', 'Polling')
+  await text('.freshness', 'Ledger synced')
+  assert.equal(await run("document.documentElement.dataset.theme"), 'dark')
+  assert.deepEqual(runtimeErrors, [], 'No uncaught page errors')
+  console.log('Browser passed: live data, chart ranges and keyboard controls, full case workflow, analytics, mobile, themes and network recovery.')
+} catch (error) {
+  if (backend && backend.exitCode !== null && logs) console.error(logs)
+  if (browserLogs) console.error(browserLogs)
+  throw error
+} finally {
+  socket?.close()
+  await Promise.all([stop(browser), stop(backend)])
+  await rm(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 150})
+}
