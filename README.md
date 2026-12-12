@@ -1,10 +1,27 @@
 # FraudGuard
 
-FraudGuard is a synthetic payment risk console. Generate a scenario, inspect each payment's score and contributing rules, and record an analyst decision in its case history.
+Investigate a simulated payment from its first risk signal to a recorded analyst decision. The console shows which rules fired and how much each contributed.
 
-## Open in VS Code
+[Watch the recorded demo](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webm) · [Full-size screenshot](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webp) · [Portfolio](https://alokramtekeportfolio.vercel.app/#fraudguard) · [Automated checks](https://github.com/alok4127/Fraudguard/actions/workflows/ci.yml)
 
-Choose **File → Open Folder** and select the Fraudguard directory containing this README. On Windows, run `.\Start-FraudGuard.cmd` in the integrated terminal. The launcher opens the local console on port 8096. Use `admin` for both the username and password. The existing desktop copy includes a packaged application.
+[![FraudGuard payment activity, risk distribution and review queue](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webp)](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webm)
+
+## Explore the implementation
+
+In the recording, an $8,900 simulated payment scores 92 out of 100. Open its transaction details to inspect amount, velocity and device signals, then follow the linked investigation.
+
+The risk engine selects a review threshold using F1 on 560 synthetic calibration examples. It reports precision, recall and false positives on 240 separate examples. These measurements describe the synthetic dataset only.
+
+```mermaid
+flowchart TD
+    A[Synthetic payment] --> B[Evaluate six risk rules]
+    B --> C[Weighted score]
+    C --> D[Payment decision]
+    D -->|Flagged| E[Analyst case]
+    E --> F[Decision history]
+```
+
+[Scoring rules](backend/src/main/java/io/fraudguard/Risk.java) · [Boundary tests](backend/src/test/java/io/fraudguard/RiskBoundaryTest.java) · [Browser workflow](Test-Browser.mjs)
 
 ## Build a fresh clone on Windows
 
@@ -19,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-FraudGuard.ps1
 .\Start-FraudGuard.cmd
 ```
 
-Add `-IncludeLoad` to the test command to check role permissions, unauthenticated access, duplicate submissions, idempotency conflicts and 96 concurrent reads and writes across eight workers. These checks run on the isolated test ledger. The five-minute activity view shows ten-second intervals based on the server clock. With live simulation enabled, opening Overview or Risk monitor starts new activity within ten seconds. Older transactions remain in the longer ranges.
+For the Windows demo, open http://localhost:8096 and sign in with `admin` for both fields on the local instance only. Run `./Test-FraudGuard.ps1` for restart checks. Add `-IncludeLoad` to the test command to check role permissions, unauthenticated access, duplicate submissions, idempotency conflicts and 96 concurrent reads and writes across eight workers. These checks run on the isolated test ledger. The five-minute activity view shows ten-second intervals based on the server clock. With live simulation enabled, opening Overview or Risk monitor starts new activity within ten seconds. Older transactions remain in the longer ranges.
 
 ## Run the browser checks
 
@@ -43,7 +60,6 @@ Copy `.env.example` to `.env`, set a database password and three distinct applic
 
 Sign in, open Simulator and run Velocity spike. Select the final payment to inspect its signals and linked case. Claim the case, move it into review, record an outcome and close it. Analytics evaluates the weighted rules against 240 held-out synthetic samples following 560 calibration samples. All data and issuer decisions are simulated.
 
-## GitHub
+## How the live feed works
 
-Publish the project root using Git or VS Code Source Control. The ignore file excludes local credentials, runtime databases, installed dependencies, logs and generated builds. Commit the lockfile, migrations and blank environment template with the source.
 While Overview or Risk monitor is open, the server generates synthetic scenarios every ten seconds. The console listens for authenticated server-sent events at `/api/stream` and reconciles the ledger every five seconds by default. The connection indicator shows streaming, polling or offline status. The dashboard shows the timestamp of the last successful ledger snapshot and keeps that snapshot visible if a refresh fails. Set `FG_LIVE_DEMO=false` on the server to switch to manual simulation. Activity and risk distribution come from ledger records. Analytics compares thresholds using the held-out synthetic benchmark.
