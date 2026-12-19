@@ -162,3 +162,80 @@
   .breakdown li { grid-template-columns: 1fr auto 43px; gap: 4px; }
   .breakdown small { font-size: 11px; }
 }
+
+/* Payment operations */
+:root {
+  --radius:12px; --rail:#102642; --rail-accent:#81e2d1; --rail-muted:#bfd0e4;
+  --accent:#195ba0; --series:#277e95;
+}
+:root[data-theme=dark] { --rail:#0d2037; --rail-accent:#92e5d3; --series:#73c4d8; }
+.intro, .shell aside {
+  background:radial-gradient(ellipse at 110% 100%,#127e803d,transparent 57%),
+             linear-gradient(140deg,var(--rail),#0b1e36);
+}
+.intro {position:relative; isolation:isolate; overflow:hidden}
+.intro::before {
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:-1;
+  background:radial-gradient(#b8d9ff29 1px,transparent 1px) 0 0 / 22px 22px;
+  mask-image:linear-gradient(225deg,#000,transparent 47%);
+}
+.payment-paths {
+  position:absolute; width:115%; right:-4%; bottom:-5%; pointer-events:none; z-index:-1;
+  stroke:#7dcac654; color:#98eddb; stroke-width:1;
+  mask-image:linear-gradient(to left,#000 10%,transparent 99%);
+}
+.intro h1 {line-height:1.02; letter-spacing:-.05em}
+.intro .brand > span, .shell aside .brand > span {
+  border-radius:10px; padding:5px; background:#74dfcc18; box-shadow:inset 0 0 0 1px #74dfcc40;
+}
+.login-workflow {border-color:#ffffff30; font-size:13px; color:#e3f5fc}
+.login-workflow li + li::before {color:var(--rail-accent)}
+.login-side {padding:84px clamp(18px,3vw,52px) 50px}
+.loginbox {
+  width:min(100%,456px); gap:19px; padding:clamp(22px,3vw,40px);
+  background:var(--card); border:1px solid var(--line); border-radius:18px;
+  box-shadow:0 18px 50px #142e4c0c, 0 3px 6px #152f4c05;
+}
+.loginbox h2 {font-size:clamp(27px,2.5vw,34px); letter-spacing:-.035em; line-height:1.15}
+.loginbox label {font-size:13px; gap:7px; color:var(--ink)}
+.loginbox input {background:var(--bg); min-height:43px; border-radius:8px; font-size:16px}
+.loginbox input:focus {background:var(--card); border-color:var(--accent)}
+.loginbox .primary {min-height:45px; border-radius:8px; padding-inline:16px}
+.loginbox .primary svg {transition:transform .24s ease-out}
+.loginbox [role=alert]:not(:empty) {padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--danger) 8%,var(--card))}
+.shell nav a {border-radius:7px}
+.shell nav a.active svg {color:var(--rail-accent)}
+.shell .panel, .shell .tiles {box-shadow:0 4px 14px #1e3a5608}
+.shell .tiles {background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:18px 16px}
+.tiles dt {font-weight:600; margin-bottom:5px}
+.selector {border-radius:9px; padding:3px}
+.selector button {border-radius:6px}
+.bar i:first-child {border-radius:4px 4px 0 0}
+.ring > div {box-shadow:0 0 0 3px var(--card)}
+.readout {padding:8px 10px; border-radius:6px; background:var(--bg)}
+.shell .panel tbody tr:hover {background:color-mix(in srgb,var(--raised) 48%,transparent)}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduced]) .loginbox .primary:hover:enabled svg {transform:translateX(3px)}
+}
+@media (max-width:700px) {
+  .intro {padding:22px 24px 26px; gap:21px}
+  .intro h1 {font-size:clamp(34px,7vw,43px); max-width:none}
+  .intro p {max-width:43ch; font-size:14px}
+  .intro .brand {font-size:24px}
+  .login-side {padding:64px 16px 28px}
+  .loginbox {gap:15px; padding:21px}
+  .payment-paths {width:83%; opacity:.45}
+  .shell .tiles {row-gap:18px; padding:15px 12px}
+}
+@media (max-height:680px) and (min-width:701px) {
+  .payment-paths {opacity:.38}
+  .login-side {padding-block:68px 22px}
+}
+
+/* Keep the wordmark fully inside the compact navigation rail. */
+.shell aside > .brand { font-size:24px; gap:7px; margin-inline:2px; }
+.shell aside .brand svg { width:23px; height:23px; }
+@media (min-width:701px) and (max-width:950px) {
+  .shell aside > .brand { font-size:21px; margin-inline:0; gap:6px; }
+  .shell aside .brand > span { padding:3px; }
+}

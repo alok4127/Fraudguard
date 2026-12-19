@@ -72,9 +72,18 @@ function Login({done}: {done: (user: string) => void}) {
 
   return <div className="login">
     <div className="intro">
+      <svg className="payment-paths" viewBox="0 0 700 280" fill="none" aria-hidden="true">
+        {Array.from({length:12}, (_,i) => (
+          <path key={i} d={['M-10',220+i*6,'C175',12+i*23,290,322-i*10,425,132+i*7,'S665',38+i*9,720,44+i*13].join(' ')} />
+        ))}
+        <g fill="currentColor">
+          <circle cx="425" cy="132" r="4"/><circle cx="425" cy="181" r="3"/>
+          <circle cx="425" cy="209" r="2.5"/>
+        </g>
+      </svg>
       <Brand/>
       <div className="login-story">
-        <h1>Payment risk<br/>operations</h1>
+        <h1>Payment risk<br/> operations</h1>
         <p>Review flagged payments, trace the rules behind each decision and document case outcomes.</p>
         <ol className="login-workflow">
           <li>Payment ledger</li><li>Risk signals</li><li>Case review</li>
