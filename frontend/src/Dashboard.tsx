@@ -1,8 +1,8 @@
 import {useState, type KeyboardEvent} from 'react'
 import {Link} from 'react-router-dom'
-import {ArrowRight, Clock3} from 'lucide-react'
-import {Feed, Panel, Tiles, Table, Tag} from './ui'
-import {type Overview, fmt, pct, cash, date} from './data'
+import {ArrowRight, Clock3, ArrowUpRight, FolderOpen, ShieldAlert, UserRound, ArrowLeftRight, ChevronRight} from 'lucide-react'
+import {Feed, Panel, Score, Table, Tag} from './ui'
+import {type Overview, type Payment, fmt, pct, cash, date} from './data'
 
 function Selector({options, selected, choose, label}: {
   options: string[]; selected: number; choose: (index: number) => void; label: string
@@ -57,8 +57,12 @@ function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
   }
 }
 
+export function widerPeriod(data: Overview, current: number) {
+  return activityPeriods.findIndex((_, i) => i > current && activityPoints(data,i).some(point => point.total > 0))
+}
+
 function Activity({data}: {data: Overview}) {
-  const [period, setPeriod] = useState(0)
+  const [period, setPeriod] = useState(3)
   const [selected, select] = useState<number>()
   const [focused, focus] = useState<number>()
   const [hovered, hover] = useState<number>()
@@ -66,6 +70,7 @@ function Activity({data}: {data: Overview}) {
   const max = Math.max(4, Math.ceil(Math.max(...points.map(point => point.total)) / 4) * 4)
   const latest = points[points.length - 1]
   const lastPayment = [...points].reverse().find(point => point.total > 0)
+  const wider = lastPayment ? -1 : widerPeriod(data, period)
   const active = points.find(point => point.bucket === (hovered ?? focused ?? selected))
   const current = active ?? lastPayment ?? latest
   const tabStop = points.find(point => point.bucket === (focused ?? selected)) ?? current
@@ -83,10 +88,16 @@ function Activity({data}: {data: Overview}) {
     <div className="chartkey">
       <span>Allowed</span><span>Flagged</span><small>{activityPeriods[period].resolution}</small>
     </div>
-    <div className="activity-chart">
+    {!lastPayment ? <div className="no-activity">
+      <strong>No payments in this range</strong>
+      {data.counts.total > 0 ? <>
+        <small>Last payment · {date(data.latest[0].created_at)}</small>
+        {wider >= 0 ? <button onClick={()=>choose(wider)}>Show {activityPeriods[wider].label}</button> : <Link to="/transactions">Browse older payments</Link>}
+      </> : <small>Waiting for the first payment.</small>}
+    </div> : <><div className="activity-chart">
       <div className="scale" aria-hidden="true">{[4, 3, 2, 1, 0].map(level => <span key={level}>{(level * max / 4).toLocaleString()}</span>)}</div>
-      <div className="columns" role="group" aria-label="Payment activity by time" onMouseLeave={() => hover(undefined)}>
-        {points.map(point => <button type="button" key={point.bucket} className="bar"
+      <div key={period} className="columns" role="group" aria-label="Payment activity by time" onMouseLeave={() => hover(undefined)}>
+        {points.map((point,i) => <button type="button" key={point.bucket} className="bar" style={{animationDelay:Math.min(i*18,480)+"ms"}} title={point.label}
           aria-label={point.label} aria-pressed={selected === point.bucket}
           tabIndex={tabStop.bucket === point.bucket ? 0 : -1}
           onFocus={() => focus(point.bucket)} onBlur={() => focus(undefined)}
@@ -103,74 +114,127 @@ function Activity({data}: {data: Overview}) {
     <output className="readout" aria-live="off"><Clock3 size={14} aria-hidden="true"/>
       {active || lastPayment ? current.label : 'No payments in this range'}
     </output>
+    <details><summary>Activity data</summary><Table cols={['Interval start','Allowed','Flagged']} rows={points.map(p=>[new Date(p.time).toLocaleTimeString(),p.total-p.flagged,p.flagged])}/></details></>}
   </Panel>
 }
 
 function Distribution({data}: {data: Overview}) {
+  const [preview, inspect] = useState<string | null>(null)
   const total = data.counts.total
   const bands = ['LOW', 'ELEVATED', 'HIGH'].map(band => ({
     band, count: data.bands.find(item => item.band === band)?.n ?? 0,
   }))
+  const active = bands.find(item => item.band === preview)
   const low = (bands[0].count / (total || 1)) * 100 + '%'
   const elevated = ((bands[0].count + bands[1].count) / (total || 1)) * 100 + '%'
   const fill = total
     ? 'conic-gradient(var(--series) 0 ' + low + ', var(--warn) ' + low + ' ' + elevated + ', var(--red) ' + elevated + ' 100%)'
     : 'var(--line)'
-  return <Panel title="Risk distribution" extra={<small>All time</small>}>
+  return <Panel title="Risk distribution" extra={<small>All time · {total ? pct(data.counts.flagged/total) : "—"} flagged</small>}>
     <div className="distribution">
       <div className="ring" style={{background: fill}}>
-        <div><strong>{total.toLocaleString()}</strong><small>payments</small></div>
+        {active && total>0 && <svg className="risk-arc" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="44.5" fill="none" stroke="var(--card)" opacity=".78" strokeWidth="11"/>
+          <circle key={active.band} cx="50" cy="50" r="44.5" fill="none" stroke={active.band==='HIGH'?'var(--red)':active.band==='LOW'?'var(--series)':'var(--warn)'} strokeWidth="11"
+            pathLength="100" strokeDasharray={100*active.count/total+' 100'}
+            strokeDashoffset={-100*bands.slice(0,bands.indexOf(active)).reduce((n,b)=>n+b.count,0)/total}/>
+        </svg>}
+        <div key={preview}><strong>{(active?.count ?? total).toLocaleString()}</strong><small>{active ? fmt(active.band) : 'payments'}</small></div>
       </div>
       <ul className="breakdown">{bands.map(({band, count}) => <li key={band}>
-        <span>{fmt(band)}</span><b>{count.toLocaleString()}</b><small>{total ? pct(count / total) : '—'}</small>
+        <Link className="risk-link" to={'/transactions?riskBand='+band+'&sort=risk'} aria-label={'Review '+count+' '+fmt(band)+' risk payments'}
+          onPointerEnter={()=>inspect(band)} onPointerLeave={()=>inspect(null)} onFocus={()=>inspect(band)} onBlur={()=>inspect(null)}>
+          <span>{fmt(band)}</span><ChevronRight size={13} aria-hidden="true"/></Link><b>{count.toLocaleString()}</b><small>{total ? pct(count / total) : '—'}</small>
       </li>)}</ul>
     </div>
   </Panel>
 }
 
-function Recent({data}: {data: Overview}) {
+interface Desk extends Overview {
+  priority: (Payment & {case_id:string; assignee:string|null; case_status:string})[]
+  workload: {unassigned:number; waiting:number; pending:number; resolved:number}
+  recentSignals: Overview['signals']
+  decisions: {id:string; actor:string; kind:string; at_ms:number}[]
+}
+
+function Priorities({data}: {data:Desk}) {
   const [filter, setFilter] = useState(0)
-  const rows = filter ? data.alerts : data.latest
-  return <div className="recent">
-    <Panel title="Payment activity" extra={<Selector label="Payment list"
-      options={['Latest', 'Flagged']} selected={filter} choose={setFilter}/>}>
-      <div className="scroll">
-        <table aria-label={filter ? 'Flagged payments' : 'Latest payments'}>
-          <thead><tr>{['Transaction', 'Account', 'Amount', 'Risk score', 'Decision', 'Received'].map(label =>
-            <th scope="col" key={label}>{label}</th>)}</tr></thead>
-          <tbody>{rows.map(payment => <tr key={payment.id}>
-            <td><Link className="mono" aria-label={'Transaction ' + payment.id} title={payment.id}
-              to={'/transactions/' + payment.id}>{payment.id.slice(0, 11)}…</Link></td>
-            <td>{payment.account_id}</td><td>{cash(payment)}</td><td>{payment.score}/100</td>
-            <td><Tag value={payment.decision}/></td>
-            <td><time dateTime={new Date(payment.created_at).toISOString()}>{date(payment.created_at)}</time></td>
-          </tr>)}</tbody>
-        </table>
-        {!rows.length && <p className="empty">{filter ? 'No flagged payments yet.' : 'No payments yet.'}</p>}
+  const rows = filter === 0 ? data.priority : filter === 1 ? data.alerts : data.latest
+  return <div className="split triage">
+    <Panel title="Payment review" extra={<Selector label="Payment list"
+      options={['Highest risk', 'Flagged', 'Latest']} selected={filter} choose={setFilter}/>}>
+      <div className="review-list">
+        {rows.length ? <Table cols={['Transaction','Amount','Risk score','Automated', filter ? 'Received':'Investigation']}
+          rows={rows.map((p,i) => [
+            <Link className="mono" title={p.id} aria-label={'Transaction '+p.id} to={'/transactions/'+p.id}>{p.id.slice(0,11)}</Link>,
+            <strong>{cash(p)}</strong>, <Score payment={p}/>, <Tag value={p.decision}/>,
+            filter ? date(p.created_at) : <Link to={'/cases/'+data.priority[i].case_id}>
+              {data.priority[i].assignee || 'Unassigned'} <ArrowUpRight size={13}/></Link>,
+          ])}/> : <p className="empty">{filter ? 'No payments in this list.' : 'No visible cases awaiting a decision.'}</p>}
       </div>
-      <Link className="openledger" to={filter ? '/cases' : '/transactions'}>
-        {filter ? 'Open review queue' : 'Open full ledger'}<ArrowRight size={15}/>
-      </Link>
+      <div className="panel-foot"><small>{['Unresolved cases by score','Most recent reviews and declines','Most recent payments'][filter]}</small>
+        <Link to={filter ? '/transactions' : '/cases?view=unresolved'}>{filter ? 'View ledger' : 'View cases'} <ArrowRight size={14}/></Link></div>
+    </Panel>
+    <Panel title="Investigation queue" extra={<Link to="/cases">All cases <ArrowRight size={14}/></Link>}>
+      <div className="workload">{([
+        ['waiting','Awaiting review',data.workload.waiting], ['pending','Decision pending',data.workload.pending],
+        ['resolved','Ready to close',data.workload.resolved],
+      ] as const).map(([key,label,count])=><Link key={key} to={'/cases?view='+key}>
+        <span>{label}</span><strong>{count.toLocaleString()}</strong><ChevronRight size={15}/></Link>)}</div>
+      <div className="panel-foot"><span>Risk declines · all time</span><Link to="/transactions?decision=DECLINE">{data.counts.declines.toLocaleString()} <ArrowRight size={14}/></Link></div>
+    </Panel>
+  </div>
+}
+
+function Signals({data}: {data:Desk}) {
+  const maximum = Math.max(1,...data.recentSignals.map(row=>row.n))
+  return <div className="split">
+    <Panel title="Triggered signals" extra={<small>Last 24 hours</small>}>
+      {data.recentSignals.length ? data.recentSignals.map(row=><div key={row.rule_id} className="signal">
+        <span>{fmt(row.rule_id)}</span><span className="meter"><i style={{width:row.n*100/maximum+'%'}}/></span><b>{row.n}</b>
+      </div>) : <p className="empty">No triggers in the last 24 hours.</p>}
+    </Panel>
+    <Panel title="Recent analyst decisions">
+      {data.decisions.length ? data.decisions.map(row=><Link key={row.id} className="outcome" to={'/cases/'+row.id}>
+        {fmt(row.kind.slice(5))} <small>{row.actor} · {date(row.at_ms)}</small></Link>) : <p className="empty">No outcomes recorded for visible cases.</p>}
     </Panel>
   </div>
 }
 
 export function Dashboard({monitor = false}: {monitor?: boolean}) {
-  return <Feed<Overview> path="risk/overview" freshness={data => ({
+  const [inspect, setInspect] = useState(false)
+  return <Feed<Desk> path="risk/overview" freshness={data => ({
     time: data.asOf, simulator: data.simulationEnabled,
   })}>{data => <>
-    <Tiles items={[
-      ['Transactions', data.counts.total.toLocaleString()],
-      ['Flagged rate', data.counts.total ? pct(data.counts.flagged / data.counts.total) : '—'],
-      ['Open cases', data.queue.toLocaleString()],
-      ['Risk declines', data.counts.declines.toLocaleString()],
-    ]}/>
-    <div className="split reports"><Activity data={data}/><Distribution data={data}/></div>
-    {monitor ? <div className="split">
-      <Panel title="Triggered signals"><Table cols={['Rule', 'Occurrences']}
+    <dl className="tiles metrics">
+      {([
+        ['Transactions', data.counts.total, '/transactions', ArrowLeftRight],
+        ['High risk', data.bands.find(b=>b.band==='HIGH')?.n ?? 0, '/transactions?riskBand=HIGH&sort=risk', ShieldAlert],
+        ['Open cases', data.queue, '/cases', FolderOpen],
+        ['Unassigned', data.workload.unassigned, '/cases?view=unassigned', UserRound],
+      ] as const).map(([label,count,to,Icon])=><div key={label}>
+        <dt><Icon size={16}/><Link to={to}>{label}</Link></dt><dd>{count.toLocaleString()} <ArrowUpRight size={15}/></dd>
+      </div>)}
+    </dl>
+    {!monitor && <div className="desk-focus">
+      <div role="group" aria-label="Show first">
+        <button aria-pressed={!inspect} onClick={()=>setInspect(false)}>Case queue</button>
+        <button aria-pressed={inspect} onClick={()=>setInspect(true)}>Risk breakdown</button>
+      </div>
+      <span className="risk-track" aria-hidden="true">
+        {['LOW','ELEVATED','HIGH'].map((band,i)=><i key={band} style={{background:['var(--series)','var(--warn)','var(--red)'][i],width:100*(data.bands.find(b=>b.band===band)?.n??0)/(data.counts.total||1)+'%'}}/>)}
+      </span>
+      <small>{data.counts.total?pct(data.counts.flagged/data.counts.total):'—'} flagged · all time</small>
+    </div>}
+    {!monitor && !inspect && <Priorities key="cases" data={data}/>}
+    <div key="reports" className={'split reports'+(inspect?' inspect-risk':'')}><Activity data={data}/><Distribution data={data}/></div>
+    {!monitor && inspect && <Priorities key="cases" data={data}/>}
+    <Signals data={data}/>
+    {monitor && <><Priorities data={data}/><div className="split">
+      <Panel title="Rule history" extra={<small>All time</small>}><Table cols={['Rule', 'Occurrences']}
         rows={data.signals.map(signal => [fmt(signal.rule_id), signal.n])}/></Panel>
-      <Panel title="Regional activity"><Table cols={['Region', 'Volume', 'Flagged']}
+      <Panel title="Regional activity" extra={<small>All time</small>}><Table cols={['Region', 'Volume', 'Flagged']}
         rows={data.segments.map(segment => [segment.region, segment.n, segment.flagged])}/></Panel>
-    </div> : <Recent data={data}/>}
+    </div></>}
   </>}</Feed>
 }

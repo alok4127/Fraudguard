@@ -7,15 +7,15 @@ import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
-import {randomUUID} from 'node:crypto'
+import {randomUUID, randomBytes} from 'node:crypto'
 
 const chrome = process.env.FG_BROWSER || [
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(existsSync)
 assert.ok(chrome, 'Set FG_BROWSER to a Chrome or Edge executable')
 const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'java') : 'java'
-const jar = 'backend/target/fraudguard-1.0.0.jar'
+const jar = 'backend/target/desktop/fraudguard-1.0.0.jar'
 assert.ok(existsSync(jar), 'Build FraudGuard and run this check from the project root')
 
 async function waitFor(probe, description, timeout = 15_000) {
@@ -42,7 +42,8 @@ const {port} = listener.address()
 await new Promise(resolve => listener.close(resolve))
 const origin = 'http://127.0.0.1:' + port
 const root = await mkdtemp(join(tmpdir(), 'fraudguard-browser-'))
-const password = randomUUID()
+const desktop = process.argv.includes('--desktop')
+const password = desktop ? 'admin' : randomUUID()
 let backend, browser, socket
 let logs = ''
 let browserLogs = ''
@@ -52,8 +53,9 @@ try {
     windowsHide: true,
     env: {
       ...process.env, PORT: String(port), BIND_ADDRESS: '127.0.0.1', COOKIE_SECURE: 'false',
-      DATABASE_URL: 'jdbc:h2:mem:browser;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1',
-      DB_USER: 'sa', DB_PASSWORD: '', FG_SEED: 'false', FG_LIVE_DEMO: 'true',
+      FG_MODE: 'demo', FG_LOCAL_DEMO_LOGIN: String(desktop), FG_AUDIT_KEY: randomBytes(32).toString('base64'), FG_BACKUP_DIR: '',
+      DATABASE_URL: desktop ? 'jdbc:h2:file:' + join(root, 'demo') + ';MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE' : 'jdbc:h2:mem:browser;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1',
+      DB_USER: 'sa', DB_PASSWORD: '', FG_ALERT_WEBHOOK_URL: '', FG_SEED: String(desktop), FG_LIVE_DEMO: 'true',
       FG_ADMIN_PASSWORD: password, FG_ANALYST_PASSWORD: randomUUID(), FG_REVIEWER_PASSWORD: randomUUID(),
     },
   })
@@ -85,6 +87,7 @@ try {
   let sequence = 0
   socket.addEventListener('message', message => {
     const event = JSON.parse(message.data)
+    if (event.method === 'Runtime.consoleAPICalled' && event.params.type === 'error') runtimeErrors.push('console.error')
     if (event.method === 'Runtime.exceptionThrown') {
       runtimeErrors.push(event.params.exceptionDetails.exception?.description ?? event.params.exceptionDetails.text)
     }
@@ -101,7 +104,7 @@ try {
       const timeout = setTimeout(() => {
         pending.delete(id)
         reject(new Error('Chrome did not respond to ' + method))
-      }, 10_000)
+      }, 35_000)
       pending.set(id, event => {clearTimeout(timeout); resolve(event)})
       socket.send(JSON.stringify({id, method, params}))
     })
@@ -147,6 +150,37 @@ try {
     await writeFile(join(location, name + '.png'), Buffer.from(data, 'base64'))
   }
 
+  const issues = []
+  const axeSource = await readFile('frontend/node_modules/axe-core/axe.min.js','utf8')
+  async function scan(name) {
+    await run(axeSource+';void 0')
+    const violations = await run(`axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>[v.id,v.nodes.slice(0,3).map(n=>[n.target,n.failureSummary])]))`)
+    console.log(name, 'axe', JSON.stringify(violations))
+    if (violations.length) issues.push(name+' accessibility')
+  }
+  async function viewport(width, name) {
+    await send('Emulation.setDeviceMetricsOverride',{width,height:width<500?844:980,deviceScaleFactor:1,mobile:width<500})
+    await sleep(280)
+    const overflow=await run(`document.documentElement.scrollWidth > innerWidth ? document.documentElement.scrollWidth : 0`)
+    if (overflow) issues.push([name,width,overflow])
+    await screenshot(name+'-'+width)
+  }
+  async function contrast(name, selectors) {
+    const values = await invoke(selectors=>selectors.map(selector=>{
+      const node=document.querySelector(selector)
+      let parent=node
+      while (getComputedStyle(parent).backgroundColor==='rgba(0, 0, 0, 0)' && parent.parentElement) parent=parent.parentElement
+      const fg=getComputedStyle(node).color, bg=getComputedStyle(parent).backgroundColor
+      function lum(rgb) {
+        const [r,g,b]=rgb.match(/[0-9]+/g).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+        return .2126*r+.7152*g+.0722*b
+      }
+      const a=lum(fg), b=lum(bg)
+      return [selector,fg,bg,Number(((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toFixed(2))]
+    }),selectors)
+    console.log(name,JSON.stringify(values))
+    if(values.some(row=>row[3]<4.5)) issues.push(name+' contrast')
+  }
   await send('Runtime.enable')
   await send('Page.enable')
   await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 980, deviceScaleFactor: 1, mobile: false})
@@ -156,13 +190,56 @@ try {
   }, 'FraudGuard startup', 45_000)
   await send('Page.navigate', {url: origin})
   await text('h2', 'Sign in to FraudGuard')
+  if(desktop) {
+    await text('small','Local demo only')
+    await viewport(1440,'login')
+    await contrast('login',['.brand','.intro h1','.intro em','.intro p','.loginbox h2','.primary'])
+    await scan('login')
+    await viewport(320,'login')
+    await viewport(1440,'login')
+  }
   await fill('[name=username]', 'admin')
   await fill('[name=password]', password)
+  if (desktop) {
+    await text('small', 'Local demo only')
+    await fill('[name=otp]', 'admin')
+  }
   await click('button', 'Sign in')
   await text('h1', 'Risk overview')
   await text('.env', 'Live feed')
   await text('.freshness', 'Auto simulation on')
 
+  if(desktop) {
+    await text('h2','Payment review')
+    const rail=['.brand','.brand span','.navlabel','nav a.active','nav a:not(.active)','nav a:not(.active) svg','.identity strong','.identity small','.identity button']
+    for(const theme of ['system','dark','light']) {
+      await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'reduce'}]})
+      await fill('[aria-label="Color theme"]',theme)
+      await sleep(250)
+      assert.equal(await run('document.documentElement.dataset.theme'), theme==='system'?'dark':theme)
+      await contrast(theme,rail)
+      if(theme!=='system') await scan(theme+' overview')
+      assert.equal(await run('document.getAnimations().length'),0)
+    }
+    for(const width of [1440,1280,1024,768,390,320]) await viewport(width,'overview')
+    await viewport(1440,'overview')
+    await send('Emulation.setEmulatedMedia',{features:[]})
+    await click('nav a','Transactions')
+    await text('h2','Payment ledger')
+    await fill('[name=sort]','risk')
+    await click('button','Apply filters')
+    await waitFor(()=>run("!!document.querySelector('.ledger .high')"),'risk sort')
+    await screenshot('ledger')
+    await scan('transactions')
+    await click('.ledger a')
+    await text('h2','Contributing signals')
+    await click('.actions a','Ledger')
+    await waitFor(()=>run("!!document.querySelector('.ledger [aria-current]')"),'selected payment')
+    assert.equal(await run("document.querySelector('[name=sort]').value"),'risk')
+    await click('nav a','Overview')
+    await text('h2','Transaction activity')
+  }
+  await click('.selector button','5m')
   await waitFor(() => run("Number(document.querySelector('.tiles dd')?.textContent) > 0"),
     'an automatically generated payment in the dashboard', 25_000)
   await waitFor(() => run("[...document.querySelectorAll('.bar')].some(bar => /[1-9]\\d* payments?/.test(bar.getAttribute('aria-label')))"),
@@ -182,12 +259,20 @@ try {
   await text('h1', 'Transaction detail')
   await text('h2', 'Contributing signals')
   await text('.actions a', 'Open linked case')
+  assert.equal(await run("document.querySelectorAll('.evidence').length"),4)
+  await screenshot('evidence')
+  if(desktop) await scan('evidence')
   await click('.actions a', 'Open linked case')
   await text('h1', 'Case investigation')
   await text('.tiles dd', 'Unassigned')
   await click('button', 'Claim case')
   await text('.tiles dd', 'admin')
 
+  if(desktop) {
+    await viewport(320,'investigation')
+    await viewport(1280,'investigation')
+    await scan('investigation')
+  }
   for (const [action, status] of [
     ['IN_REVIEW', 'In review'], ['CONFIRMED_SUSPICIOUS', 'Confirmed suspicious'], ['CLOSED', 'Closed'],
   ]) {
@@ -198,6 +283,8 @@ try {
     await text('.timeline span', 'Browser verified ' + status)
   }
   assert.equal(await run("document.querySelector('[name=action]') === null"), true)
+  await text('.outcome-line','Confirmed suspicious')
+  assert.equal(await run("fetch('/api/audit/integrity').then(r=>r.json()).then(r=>r.valid)"),true)
   await screenshot('case-closed')
 
   const closedCase = await run("document.querySelector('.case-id').textContent")
@@ -214,6 +301,15 @@ try {
   await text('.threshold-controls small', 'Preview threshold')
   assert.equal(await run("document.querySelectorAll('.benchmark-bars dd strong').length"), 3)
   await screenshot('analytics')
+  if(desktop) {
+    for (const [name,heading] of [['Risk rules','Scoring rules'],['System health','Audit integrity'],['Settings','Display preferences'],['Risk monitor','Transaction activity'],['Simulator','Combined risk'],['Transactions','Payment ledger'],['Case queue','Investigation queue'],['Analytics','Threshold comparison']]) {
+      await click('nav a',name)
+      await text('h2',heading)
+      await viewport(320,name)
+      await viewport(1280,name)
+      await scan(name)
+    }
+  }
 
   await click('nav a', 'Overview')
   await text('h2', 'Transaction activity')
@@ -247,6 +343,11 @@ try {
   await text('.env', 'Polling')
   await text('.freshness', 'Ledger synced')
   assert.equal(await run("document.documentElement.dataset.theme"), 'dark')
+  await click('.menubtn')
+  await click('[aria-label="Sign out"]')
+  await text('h2','Sign in to FraudGuard')
+  assert.equal(await run("fetch('/api/me').then(r=>r.status)"),401)
+  assert.deepEqual(issues,[])
   assert.deepEqual(runtimeErrors, [], 'No uncaught page errors')
   console.log('Browser passed: live data, chart ranges and keyboard controls, full case workflow, analytics, mobile, themes and network recovery.')
 } catch (error) {

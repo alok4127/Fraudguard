@@ -1,15 +1,7 @@
-FROM node:24-alpine AS ui
-WORKDIR /ui
-COPY frontend/package*.json ./
-RUN npm ci
-COPY frontend/ ./
-RUN npm run build
-
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY backend/pom.xml .
 COPY backend/src src
-COPY --from=ui /ui/dist src/main/resources/static
 RUN mvn -B verify
 
 FROM eclipse-temurin:21-jre

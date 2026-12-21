@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {activityPoints} from './Dashboard'
+import {activityPoints, widerPeriod} from './Dashboard'
 import type {Overview} from './data'
 
 const asOf = Date.UTC(2026, 0, 1, 12, 2, 5)
@@ -18,6 +18,22 @@ const overview: Overview = {
 }
 
 describe('transaction activity bins', () => {
+  it('offers only a populated wider range and does not move older activity into view', () => {
+    const quiet = {...overview,recent:[],trends:[{hour:lastHour-15,total:10,flagged:1}]}
+    expect(widerPeriod(quiet,0)).toBe(3)
+    expect(widerPeriod(quiet,2)).toBe(3)
+    expect(widerPeriod(quiet,3)).toBe(-1)
+    expect(widerPeriod({...quiet,trends:[]},0)).toBe(-1)
+    expect(activityPoints(quiet,0).every(point=>!point.total)).toBe(true)
+  })
+
+  it('labels actual flagged and allowed counts without including future buckets', () => {
+    const points = activityPoints({...overview,recent:[
+      {bucket:lastRecent,total:1,flagged:1},{bucket:lastRecent+1,total:12,flagged:2},
+    ]},0)
+    expect(points.at(-1)?.label).toContain('1 payment · 1 flagged')
+    expect(points.reduce((n,p)=>n+p.total,0)).toBe(1)
+  })
   it('builds the trailing 30 ten-second bins against the server snapshot time', () => {
     const points = activityPoints(overview, 0)
     expect(points).toHaveLength(30)

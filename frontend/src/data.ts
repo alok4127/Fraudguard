@@ -9,8 +9,8 @@ export interface Metrics {tp:number;fp:number;tn:number;fn:number;precision:numb
 export interface Evaluation {benchmark:{current:Metrics;testSize:number;calibrationSize:number;averagePrecision:number;tradeoffs:Metrics[]};version:number;outcomes:{kind:string;n:number}[]}
 export async function api<T>(path:string,body?:unknown,signal?:AbortSignal):Promise<T>{
  const response=await fetch('/api/'+path,body===undefined?{signal}:{signal,method:'POST',headers:{'Content-Type':'application/json','X-FraudGuard':'console'},body:JSON.stringify(body)})
- if(!response.ok){if(response.status===401&&path!=='login')window.dispatchEvent(new Event('signed-out'))
- const error=await response.json().catch(()=>({}));throw new Error(error.message||('Request failed ('+response.status+')'))}
+ if(!response.ok){if(response.status===401&&path!=='login'&&path!=='reauth')window.dispatchEvent(new Event('signed-out'))
+ const error=await response.json().catch(()=>({}));throw new Error(error.message || (response.status===503 ? 'Writes unavailable. Check server health before retrying.' : response.status===401 ? 'Check your credentials and authenticator code.' : 'Request failed ('+response.status+')'))}
  const raw=await response.text();return (raw?JSON.parse(raw):undefined) as T
 }
 export const fmt=(s:string)=>s.toLowerCase().replaceAll('_',' ').replace(/^./,x=>x.toUpperCase())

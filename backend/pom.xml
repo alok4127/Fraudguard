@@ -1,12 +1,23 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
-<parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.5.16</version></parent>
+<parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>4.2.1</version></parent>
 <groupId>io.fraudguard</groupId><artifactId>fraudguard</artifactId><version>1.0.0</version>
-<properties><java.version>21</java.version></properties><dependencies>
-<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
+<properties><desktop.output>${project.build.directory}</desktop.output><java.version>21</java.version>
+<!-- Keep desktop ledgers on the H2 version verified by Flyway. -->
+<h2.version>2.3.232</h2.version></properties><dependencies>
+<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
 <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-jpa</artifactId></dependency>
-<dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>
+<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-flyway</artifactId></dependency>
 <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId></dependency>
 <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency>
 <dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId></dependency>
-<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
-</dependencies><build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build></project>
+<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc-test</artifactId><scope>test</scope></dependency>
+</dependencies><build>
+<resources>
+  <resource><directory>src/main/resources</directory><excludes><exclude>static/**</exclude></excludes></resource>
+  <!-- Package only the freshly built console. Retain the historical snapshot on disk. -->
+  <resource><directory>../frontend/dist</directory><targetPath>META-INF/resources</targetPath></resource>
+</resources>
+<plugins>
+<plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId>
+<configuration><excludes><exclude>static/**</exclude></excludes></configuration></plugin>
+<plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId><configuration><outputDirectory>${desktop.output}</outputDirectory></configuration></plugin></plugins></build><profiles><profile><id>windows-desktop</id><activation><os><family>Windows</family></os></activation><properties><desktop.output>${project.build.directory}/desktop</desktop.output></properties></profile></profiles></project>

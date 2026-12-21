@@ -1,32 +1,45 @@
 import {useEffect, useRef, useState} from 'react'
 import {Link} from 'react-router-dom'
 import {Activity, ArrowRight, ArrowUpRight, MapPin, Play, Repeat2, UserPlus} from 'lucide-react'
-import {Feed, Tiles, Panel, Timeline} from './ui'
+import {confirmIdentity, canDecide, type Session, type Proposal} from './security'
+import {Table, Feed, Tiles, Panel, Timeline} from './ui'
 import {api, date, type Rule, type Entry} from './data'
 import {useAction} from './operations'
 import {savePreference, useMotion, useRefreshInterval, useTheme} from './preferences'
 
-export function Rules({user}: {user: string}) {
+export function Rules({session}: {session: Session}) {
   const action = useAction()
-  return <Feed<{version: number; items: Rule[]; audit: Entry[]; review: number; decline: number}> path="rules">{data => <>
+  return <Feed<{version: number; items: Rule[]; proposals: Proposal[]; audit: Entry[]; review: number; decline: number}> path="rules">{data => <>
     <Tiles items={[
       ['Ruleset', 'v' + data.version], ['Active rules', data.items.filter(rule => rule.enabled).length],
       ['Review threshold', data.review], ['Decline threshold', data.decline],
     ]}/>
     <Panel title="Scoring rules">
-      {data.items.map(rule => <form className="rule" key={rule.id + data.version} onSubmit={event => {
+      {data.items.map(rule => <form className="rule" key={rule.id + data.version} onSubmit={async event => {
         event.preventDefault()
         const fields = new FormData(event.currentTarget)
-        if (confirm('Apply this change to future assessments?')) void action.run(() => api('rules', {
+        if (await confirmIdentity(session, 'Submit rule change for independent approval', rule.title + ' · weight ' + fields.get('weight') + (fields.has('enabled') ? ' · enabled' : ' · disabled'))) void action.run(() => api('rules', {
           id: rule.id, version: data.version, enabled: fields.has('enabled'), weight: Number(fields.get('weight')),
-        }), 'Ruleset updated.')
+        }), 'Proposal submitted for independent approval.')
       }}>
         <div><strong>{rule.title}</strong><small>{rule.id}</small></div>
-        <label>Weight<input name="weight" type="number" min="1" max="100" required defaultValue={rule.weight} disabled={user !== 'admin'}/></label>
-        <label><input name="enabled" type="checkbox" defaultChecked={rule.enabled} disabled={user !== 'admin'}/> Enabled</label>
-        {user === 'admin' && <button disabled={action.busy}>Save</button>}
+        <label>Weight<input name="weight" type="number" min="1" max="100" required defaultValue={rule.weight} disabled={session.role !== 'admin'}/></label>
+        <label><input name="enabled" type="checkbox" defaultChecked={rule.enabled} disabled={session.role !== 'admin'}/> Enabled</label>
+        {session.role === 'admin' && <button disabled={action.busy}>Propose</button>}
       </form>)}
       <p className="form-feedback" role="status">{action.message}</p>
+    </Panel>
+    <Panel title="Rule approvals">
+      <p>A second reviewer or administrator must approve each change before it affects scoring.</p>
+      {data.proposals.length ? <Table cols={['Rule','Proposed change','Proposed by','Status','Decision']} rows={data.proposals.map(p => [
+        p.rule_id, (p.enabled ? 'Enabled' : 'Disabled') + ' · weight ' + p.weight + ' · v' + p.base_version,
+        p.proposed_by, p.status, canDecide(session,p) ? <div className="actions">{[true,false].map(approve =>
+          <button key={String(approve)} disabled={action.busy} onClick={async () => {
+            if (await confirmIdentity(session, approve ? 'Approve rule proposal' : 'Reject rule proposal',
+              p.rule_id + ' · weight ' + p.weight + (p.enabled ? ' · enabled' : ' · disabled') + ' · proposed by ' + p.proposed_by))
+              await action.run(() => api('rules/proposals/'+p.id+'/decision',{approve}), 'Decision recorded.')
+          }}>{approve ? 'Approve' : 'Reject'}</button>)}</div> : p.status === 'PENDING' ? 'Awaiting another reviewer' : 'Complete'
+      ])}/> : <p className="empty">No proposals yet.</p>}
     </Panel>
     <Panel title="Change history">{data.audit.length ? <Timeline rows={data.audit}/> : <p className="empty">No rule changes recorded.</p>}</Panel>
   </>}</Feed>
@@ -74,21 +87,40 @@ export function Simulator() {
   </>
 }
 
-export function Health() {
-  return <Feed<{database: string; latency: {mean_ms: number; max_ms: number}; version: number; timestamp: number}>
-    path="system-health">{data => <>
+export function Health({session}: {session: Session}) {
+  const action = useAction()
+  return <>
+    <Feed<{api:string; database:string; writable:boolean; latency?:{mean_ms:number;max_ms:number}; version:number; timestamp:number}> path="system-health">{data => <>
       <Tiles items={[
-        ['API', 'Online'], ['Database', data.database],
-        ['Mean processing', Number(data.latency.mean_ms).toFixed(1) + ' ms'],
-        ['Peak processing', data.latency.max_ms + ' ms'],
+        ['API', data.api], ['Database', data.database],
+        ['Mean processing', data.latency ? Number(data.latency.mean_ms).toFixed(1)+' ms' : 'Unavailable'],
+        ['Peak processing', data.latency ? data.latency.max_ms+' ms' : 'Unavailable'],
       ]}/>
-      <Panel title="Processing engine"><p>Deterministic rules · version {data.version}</p>
+      <Panel title="Processing engine">
+        <p role="status">{data.writable ? 'Database writes verified · version '+data.version : 'Database writes unavailable. New operations may fail.'}</p>
         <small>Last checked {date(data.timestamp)}</small>
       </Panel>
     </>}</Feed>
+    {session.role === 'admin' && <>
+      <Feed<{at:number;message:string;delivery:string}[]> path="security/alerts">{alerts =>
+        <Panel title="Security alerts">{alerts.length ? <Table cols={['Time','Alert','Delivery']} rows={alerts.map(a => [date(a.at),a.message,a.delivery])}/> : <p>No alerts recorded.</p>}</Panel>}
+      </Feed>
+      <Feed<{valid:boolean;entries:number}> path="audit/integrity">{audit =>
+        <Panel title="Audit integrity"><p>{audit.valid ? 'Verified' : 'Integrity failure'} · {audit.entries} sealed entries</p></Panel>}
+      </Feed>
+      <Feed<{status:string;lastSuccess:number}> path="backups/status">{backup =>
+        <Panel title="Encrypted backups"><p>{backup.status} {backup.lastSuccess ? date(backup.lastSuccess) : ''}</p>
+          <button disabled={action.busy} onClick={async () => {
+            if (await confirmIdentity(session,'Create encrypted backup','Save a snapshot of this ledger in the configured backup directory.'))
+              await action.run(() => api('backups/run',{}),'Backup complete.')
+          }}>Back up now</button><p role="status">{action.message}</p>
+        </Panel>}
+      </Feed>
+    </>}
+  </>
 }
 
-export function Settings({user}: {user: string}) {
+export function Settings({session}: {session: Session}) {
   const action = useAction()
   const theme = useTheme()
   const motion = useMotion()
@@ -107,12 +139,12 @@ export function Settings({user}: {user: string}) {
         </select></label>
       </div>
     </Panel>
-    {user === 'admin' && <Panel title="Clear synthetic ledger">
+    {session.demo && session.role === 'admin' && <Panel title="Clear synthetic ledger">
       <p>Clears payments, assessments and cases. Rule configuration is retained.</p>
-      <form className="filters" onSubmit={event => {
+      <form className="filters" onSubmit={async event => {
         event.preventDefault()
         const confirmation = new FormData(event.currentTarget).get('confirmation')
-        void action.run(() => api('simulator/reset', {confirmation}), 'Demo ledger cleared.')
+        if (await confirmIdentity(session,'Clear synthetic ledger','Permanently clear demo payments, assessments and cases.')) void action.run(() => api('simulator/reset', {confirmation}), 'Demo ledger cleared.')
       }}>
         <label>Type RESET DEMO<input name="confirmation" required pattern="RESET DEMO"/></label>
         <button disabled={action.busy}>Clear demo data</button>

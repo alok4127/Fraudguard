@@ -23,9 +23,15 @@ flowchart TD
 
 [Scoring rules](backend/src/main/java/io/fraudguard/Risk.java) · [Boundary tests](backend/src/test/java/io/fraudguard/RiskBoundaryTest.java) · [Browser workflow](Test-Browser.mjs)
 
+## Recovered Windows desktop demo
+
+Run `Start-FraudGuard.cmd` and use http://127.0.0.1:8097/. Enter `admin` for username, password and authenticator code. This static value is only a demo prompt. It provides no additional security. Only use synthetic data. The shortcut uses a separate session cookie and a separate local ledger. The older instance on port 8096 uses different credentials and will not show changes from this copy.
+
+The desktop build compiles the editable console in `frontend` and packages it from `frontend/dist` into `backend/target/desktop/fraudguard-1.0.0.jar`. The older static snapshot and older JARs remain on disk for recovery. The launcher can also use a newer staged desktop JAR while the earlier one is open. Run `Test-FraudGuard.ps1 -IncludeLoad` to verify restart and encrypted recovery using temporary records, or `Test-DesktopLogin.ps1` for login checks. The readiness check performs a write in an isolated transaction and always rolls it back.
+
 ## Build a fresh clone on Windows
 
-The Windows launcher keeps the active database in `%LOCALAPPDATA%\FraudGuard\fraudguard.mv.db`. On first use it copies the most recently modified ledger from `data/fraudguard.mv.db` or `data/fraudguard-live.mv.db`. Close the previous server before the first launch. Both originals are preserved. A fresh clone starts with synthetic demo payments.
+The Windows launcher keeps the active database in `%LOCALAPPDATA%\FraudGuard-DesktopDemo\fraudguard.mv.db`. On first use it copies the most recently modified ledger from `data/fraudguard.mv.db` or `data/fraudguard-live.mv.db`. Close the previous server before the first launch. Both originals are preserved. A fresh clone starts with synthetic demo payments.
 
 After building, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-FraudGuard.ps1` to exercise restart recovery on a temporary copy. The test starts a separate server on port 18096, records six payments, forcibly stops that test process, verifies the records after restart and writes six more.
 
@@ -36,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-FraudGuard.ps1
 .\Start-FraudGuard.cmd
 ```
 
-For the Windows demo, open http://localhost:8096 and sign in with `admin` for both fields on the local instance only. Run `./Test-FraudGuard.ps1` for restart checks. Add `-IncludeLoad` to the test command to check role permissions, unauthenticated access, duplicate submissions, idempotency conflicts and 96 concurrent reads and writes across eight workers. These checks run on the isolated test ledger. The five-minute activity view shows ten-second intervals based on the server clock. With live simulation enabled, opening Overview or Risk monitor starts new activity within ten seconds. Older transactions remain in the longer ranges.
+For the Windows demo, open http://127.0.0.1:8097 and sign in with `admin` for all three fields on the local instance only. Run `./Test-FraudGuard.ps1` for restart checks. Add `-IncludeLoad` to the test command to check role permissions, unauthenticated access, duplicate submissions, idempotency conflicts and 96 concurrent reads and writes across eight workers. These checks run on the isolated test ledger. The five-minute activity view shows ten-second intervals based on the server clock. With live simulation enabled, opening Overview or Risk monitor starts new activity within ten seconds. Older transactions remain in the longer ranges.
 
 ## Run the browser checks
 
