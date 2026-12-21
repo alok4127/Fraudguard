@@ -75,12 +75,14 @@ try {
     if (browserError) throw browserError
     if (browser.exitCode !== null) throw new Error('Browser exited during startup')
     const metadata = await readFile(join(root, 'DevToolsActivePort'), 'utf8').catch(() => '')
-    return Number(metadata.split('\n')[0])
+    const candidate = Number(metadata.split('\n')[0])
+    return Number.isInteger(candidate) && candidate > 0 && candidate <= 65535 ? candidate : null
   }, 'Chrome debugging port')
   const targets = await (await fetch('http://127.0.0.1:' + debuggingPort + '/json/list')).json()
   const page = targets.find(target => target.type === 'page')
   assert.ok(page, 'Chrome must have a page target')
-  socket = new WebSocket(page.webSocketDebuggerUrl)
+  assert.match(page.id, /^[a-fA-F0-9]+$/)
+  socket = new WebSocket('ws://127.0.0.1:' + debuggingPort + '/devtools/page/' + page.id)
   await once(socket, 'open')
   const pending = new Map()
   const runtimeErrors = []
@@ -91,8 +93,9 @@ try {
     if (event.method === 'Runtime.exceptionThrown') {
       runtimeErrors.push(event.params.exceptionDetails.exception?.description ?? event.params.exceptionDetails.text)
     }
+    if (!Number.isSafeInteger(event.id)) return
     const resolve = pending.get(event.id)
-    if (resolve) {
+    if (typeof resolve === 'function') {
       pending.delete(event.id)
       resolve(event)
     }
@@ -151,7 +154,7 @@ try {
   }
 
   const issues = []
-  const axeSource = await readFile('frontend/node_modules/axe-core/axe.min.js','utf8')
+  const axeSource = (await import('./frontend/node_modules/axe-core/axe.min.js')).default.source
   async function scan(name) {
     await run(axeSource+';void 0')
     const violations = await run(`axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>[v.id,v.nodes.slice(0,3).map(n=>[n.target,n.failureSummary])]))`)

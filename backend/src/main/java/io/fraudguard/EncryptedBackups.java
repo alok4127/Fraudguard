@@ -104,9 +104,7 @@ class EncryptedBackups {
             if (this.database.startsWith("jdbc:h2:file:")) {
                type = 1;
                plain = Files.createTempFile(this.directory, ".snapshot-", ".zip");
-               JdbcTemplate var10000 = this.db;
-               String var10001 = plain.toString();
-               var10000.execute("BACKUP TO '" + var10001.replace("'", "''") + "'");
+               this.db.update("BACKUP TO ?", plain.toString());
                if (Files.size(plain) > 268435456L) {
                   throw new IOException("Backup exceeds configured size limit");
                }
@@ -119,7 +117,11 @@ class EncryptedBackups {
 
                type = 2;
                String uri = this.database.substring(5);
-               ProcessBuilder builder = new ProcessBuilder(new String[]{"pg_dump", "--format=custom", "--no-password", "--username", this.user, "--dbname", uri});
+               Path pgDump = Path.of(System.getenv().getOrDefault("FG_PG_DUMP_PATH", "/usr/bin/pg_dump"));
+               if (!pgDump.isAbsolute() || !Files.isRegularFile(pgDump) || !Files.isExecutable(pgDump)) {
+                  throw new IOException("Set FG_PG_DUMP_PATH to the absolute path of the PostgreSQL dump utility");
+               }
+               ProcessBuilder builder = new ProcessBuilder(new String[]{pgDump.toString(), "--format=custom", "--no-password", "--username", this.user, "--dbname", uri});
                builder.environment().put("PGPASSWORD", this.password);
                builder.redirectError(Redirect.DISCARD);
                dump = builder.start();
@@ -304,8 +306,13 @@ class EncryptedBackups {
             if (database == null) {
                throw new IOException("Snapshot contains no database");
             } else {
-               Files.createDirectory(destination);
-               Files.write(destination.resolve(file), database, new OpenOption[]{StandardOpenOption.CREATE_NEW});
+               Path base = destination.toAbsolutePath().normalize();
+               Path target = base.resolve(file).normalize();
+               if (!target.startsWith(base) || !base.equals(target.getParent())) {
+                  throw new IOException("Invalid H2 snapshot destination");
+               }
+               Files.createDirectory(base);
+               Files.write(target, database, new OpenOption[]{StandardOpenOption.CREATE_NEW});
             }
          }
       }

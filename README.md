@@ -69,3 +69,7 @@ Sign in, open Simulator and run Velocity spike. Select the final payment to insp
 ## How the live feed works
 
 While Overview or Risk monitor is open, the server generates synthetic scenarios every ten seconds. The console listens for authenticated server-sent events at `/api/stream` and reconciles the ledger every five seconds by default. The connection indicator shows streaming, polling or offline status. The dashboard shows the timestamp of the last successful ledger snapshot and keeps that snapshot visible if a refresh fails. Set `FG_LIVE_DEMO=false` on the server to switch to manual simulation. Activity and risk distribution come from ledger records. Analytics compares thresholds using the held-out synthetic benchmark.
+
+### PostgreSQL backups
+
+Set `FG_PG_DUMP_PATH` to the absolute path of a trusted, executable `pg_dump` binary if it is installed outside `/usr/bin/pg_dump`. Windows installations must set this variable. Local H2 backups do not use it.

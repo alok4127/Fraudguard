@@ -78,12 +78,8 @@ public class ConsoleApi {
    @GetMapping({"/audit/integrity"})
    Map integrity(HttpServletRequest request) {
       Access.admin(request);
-      Map<String, Object> result = this.audit.verify();
-      if (!Boolean.TRUE.equals(result.get("valid"))) {
-         this.alerts.report("Audit integrity verification failed");
-      }
-
-      return result;
+      // AuditMonitor owns alert delivery. Reading the status must not enqueue alerts.
+      return this.audit.verify();
    }
 
    @GetMapping({"/security/alerts"})
