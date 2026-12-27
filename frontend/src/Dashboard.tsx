@@ -91,7 +91,7 @@ function Activity({data}: {data: Overview}) {
     {!lastPayment ? <div className="no-activity">
       <strong>No payments in this range</strong>
       {data.counts.total > 0 ? <>
-        <small>Last payment · {date(data.latest[0].created_at)}</small>
+        {data.latest[0] && <small>Last payment · {date(data.latest[0].created_at)}</small>}
         {wider >= 0 ? <button onClick={()=>choose(wider)}>Show {activityPeriods[wider].label}</button> : <Link to="/transactions">Browse older payments</Link>}
       </> : <small>Waiting for the first payment.</small>}
     </div> : <><div className="activity-chart">
@@ -157,12 +157,48 @@ interface Desk extends Overview {
   decisions: {id:string; actor:string; kind:string; at_ms:number}[]
 }
 
+function PaymentTrace({rows}: {rows: Payment[]}) {
+  const [chosen, choose] = useState('')
+  const index = Math.max(0, rows.findIndex(row => row.id === chosen))
+  const payment = rows[index]
+  if (!payment) return null
+  return <details className="payment-trace">
+    <summary>Trace a payment</summary>
+        {typeof document !== 'undefined' && document.fullscreenEnabled && <button type="button" className="focus-object" onClick={event=>{
+          const panel = event.currentTarget.closest<HTMLElement>('.payment-trace')
+          if (!panel) return
+          const action = document.fullscreenElement === panel ? document.exitFullscreen() : panel.requestFullscreen()
+          action.catch(()=>panel.scrollIntoView({block:'center',behavior:'instant'}))
+        }}><span>Focus payment</span><span>Exit focus</span></button>}
+    <div className="trace-head">
+      <button type="button" disabled={index===0} onClick={()=>choose(rows[index-1].id)}>← Previous</button>
+      <Link className="mono" to={'/transactions/'+payment.id}>{payment.id.slice(0,11)} <ArrowUpRight size={13}/></Link>
+      <button type="button" disabled={index+1===rows.length} onClick={()=>choose(rows[index+1].id)}>Next →</button>
+    </div>
+    <div className="trace-route" key={payment.id} aria-live="polite">
+      <div><small>Payment</small><strong>{cash(payment)}</strong><small>{payment.region}</small></div>
+      <div><small>Risk score</small><strong>{payment.score}</strong><small>{fmt(payment.band)} risk</small></div>
+      <div><small>Decision</small><strong>{fmt(payment.decision)}</strong><small>Automated</small></div>
+      <svg viewBox="0 0 300 25" preserveAspectRatio="none" aria-hidden="true">
+        <path pathLength="1" d="M50 12 H90 L93 7 L96 18 L99 12 H197 L201 4 L205 19 L208 12 H250"
+          stroke="currentColor" strokeWidth="1.5" fill="none"/>
+      </svg>
+    </div>
+    <label>Payment {index+1} of {rows.length}
+      <input type="range" min="0" max={rows.length-1} value={index} disabled={rows.length===1}
+        aria-label="Explore payments" aria-valuetext={payment.id+' · '+cash(payment)+' · '+fmt(payment.decision)}
+        onChange={e=>choose(rows[Number(e.target.value)].id)}/>
+    </label>
+  </details>
+}
+
 function Priorities({data}: {data:Desk}) {
   const [filter, setFilter] = useState(0)
   const rows = filter === 0 ? data.priority : filter === 1 ? data.alerts : data.latest
   return <div className="split triage">
     <Panel title="Payment review" extra={<Selector label="Payment list"
       options={['Highest risk', 'Flagged', 'Latest']} selected={filter} choose={setFilter}/>}>
+      <PaymentTrace key={filter} rows={rows}/>
       <div className="review-list">
         {rows.length ? <Table cols={['Transaction','Amount','Risk score','Automated', filter ? 'Received':'Investigation']}
           rows={rows.map((p,i) => [
@@ -203,6 +239,9 @@ function Signals({data}: {data:Desk}) {
 
 export function Dashboard({monitor = false}: {monitor?: boolean}) {
   const [inspect, setInspect] = useState(false)
+  const [bandsOpen, setBandsOpen] = useState(false)
+  const [highlight, setHighlight] = useState<string>()
+  const bands = ['LOW', 'ELEVATED', 'HIGH']
   return <Feed<Desk> path="risk/overview" freshness={data => ({
     time: data.asOf, simulator: data.simulationEnabled,
   })}>{data => <>
@@ -222,9 +261,22 @@ export function Dashboard({monitor = false}: {monitor?: boolean}) {
         <button aria-pressed={inspect} onClick={()=>setInspect(true)}>Risk breakdown</button>
       </div>
       <span className="risk-track" aria-hidden="true">
-        {['LOW','ELEVATED','HIGH'].map((band,i)=><i key={band} style={{background:['var(--series)','var(--warn)','var(--red)'][i],width:100*(data.bands.find(b=>b.band===band)?.n??0)/(data.counts.total||1)+'%'}}/>)}
+        {bands.map((band,i)=><i key={band} data-dim={bandsOpen && !!highlight && highlight !== band} style={{background:['var(--series)','var(--warn)','var(--red)'][i],width:100*(data.bands.find(b=>b.band===band)?.n??0)/(data.counts.total||1)+'%'}}/>)}
       </span>
-      <small>{data.counts.total?pct(data.counts.flagged/data.counts.total):'—'} flagged · all time</small>
+      <button type="button" aria-expanded={bandsOpen} aria-controls="risk-band-list" onClick={() => {setHighlight(undefined); setBandsOpen(open => !open)}}>
+        {data.counts.total ? pct(data.counts.flagged/data.counts.total) + ' flagged' : 'No payments'} · All-time risk bands {bandsOpen ? '−' : '+'}
+      </button>
+      <ul id="risk-band-list" hidden={!bandsOpen} aria-label="Payments by risk band, all time">
+        {bands.map(band => {
+          const n = data.bands.find(item => item.band === band)?.n ?? 0
+          return <li key={band}><Link onFocus={() => setHighlight(band)} onBlur={() => setHighlight(undefined)}
+            onPointerEnter={() => setHighlight(band)} onPointerLeave={() => setHighlight(undefined)}
+            to={'/transactions?riskBand='+band+'&sort=risk'}>
+            <span>{fmt(band)} risk</span><b>{n.toLocaleString()}</b>
+            <small>{data.counts.total ? pct(n/data.counts.total) : '—'}</small><ArrowUpRight size={14} aria-hidden="true"/>
+          </Link></li>
+        })}
+      </ul>
     </div>}
     {!monitor && !inspect && <Priorities key="cases" data={data}/>}
     <div key="reports" className={'split reports'+(inspect?' inspect-risk':'')}><Activity data={data}/><Distribution data={data}/></div>
