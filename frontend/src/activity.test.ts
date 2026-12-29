@@ -31,7 +31,7 @@ describe('transaction activity bins', () => {
     const points = activityPoints({...overview,recent:[
       {bucket:lastRecent,total:1,flagged:1},{bucket:lastRecent+1,total:12,flagged:2},
     ]},0)
-    expect(points.at(-1)?.label).toContain('1 payment · 1 flagged')
+    expect(points.at(-1)?.label).toContain('1 payment, 1 flagged')
     expect(points.reduce((n,p)=>n+p.total,0)).toBe(1)
   })
   it('builds the trailing 30 ten-second bins against the server snapshot time', () => {

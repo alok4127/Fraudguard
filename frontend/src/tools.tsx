@@ -1,6 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
 import {Link} from 'react-router-dom'
-import {Activity, ArrowRight, ArrowUpRight, MapPin, Play, Repeat2, UserPlus} from 'lucide-react'
 import {confirmIdentity, canDecide, type Session, type Proposal} from './security'
 import {Table, Feed, Tiles, Panel, Timeline} from './ui'
 import {api, date, type Rule, type Entry} from './data'
@@ -18,7 +17,7 @@ export function Rules({session}: {session: Session}) {
       {data.items.map(rule => <form className="rule" key={rule.id + data.version} onSubmit={async event => {
         event.preventDefault()
         const fields = new FormData(event.currentTarget)
-        if (await confirmIdentity(session, 'Submit rule change for independent approval', rule.title + ' · weight ' + fields.get('weight') + (fields.has('enabled') ? ' · enabled' : ' · disabled'))) void action.run(() => api('rules', {
+        if (await confirmIdentity(session, 'Submit rule change for independent approval', rule.title + ', weight ' + fields.get('weight') + (fields.has('enabled') ? ', enabled' : ', disabled'))) void action.run(() => api('rules', {
           id: rule.id, version: data.version, enabled: fields.has('enabled'), weight: Number(fields.get('weight')),
         }), 'Proposal submitted for independent approval.')
       }}>
@@ -32,11 +31,11 @@ export function Rules({session}: {session: Session}) {
     <Panel title="Rule approvals">
       <p>A second reviewer or administrator must approve each change before it affects scoring.</p>
       {data.proposals.length ? <Table cols={['Rule','Proposed change','Proposed by','Status','Decision']} rows={data.proposals.map(p => [
-        p.rule_id, (p.enabled ? 'Enabled' : 'Disabled') + ' · weight ' + p.weight + ' · v' + p.base_version,
+        p.rule_id, (p.enabled ? 'Enabled' : 'Disabled') + ', weight ' + p.weight + ', version ' + p.base_version,
         p.proposed_by, p.status, canDecide(session,p) ? <div className="actions">{[true,false].map(approve =>
           <button key={String(approve)} disabled={action.busy} onClick={async () => {
             if (await confirmIdentity(session, approve ? 'Approve rule proposal' : 'Reject rule proposal',
-              p.rule_id + ' · weight ' + p.weight + (p.enabled ? ' · enabled' : ' · disabled') + ' · proposed by ' + p.proposed_by))
+              p.rule_id + ', weight ' + p.weight + (p.enabled ? ', enabled' : ', disabled') + ', proposed by ' + p.proposed_by))
               await action.run(() => api('rules/proposals/'+p.id+'/decision',{approve}), 'Decision recorded.')
           }}>{approve ? 'Approve' : 'Reject'}</button>)}</div> : p.status === 'PENDING' ? 'Awaiting another reviewer' : 'Complete'
       ])}/> : <p className="empty">No proposals yet.</p>}
@@ -46,13 +45,13 @@ export function Rules({session}: {session: Session}) {
 }
 
 const scenarios = [
-  ['normal', 'Normal activity', 'Establish a routine payment history.', Play],
-  ['velocity-spike', 'Velocity spike', 'Generate six payments in a short burst.', Activity],
-  ['unusual-amount', 'Unusual amount', 'Compare a large payment with prior spend.', ArrowUpRight],
-  ['new-beneficiary', 'New beneficiary', 'Send funds to a first-time recipient.', UserPlus],
-  ['repeated-failures', 'Repeated failures', 'Retry after several issuer declines.', Repeat2],
-  ['region-change', 'Region change', 'Switch device and coarse region.', MapPin],
-  ['combined-risk', 'Combined risk', 'Combine a burst of payments with a new device, recipient and high amount.', Activity],
+  ['normal', 'Normal activity', 'Establish a routine payment history.'],
+  ['velocity-spike', 'Velocity spike', 'Generate six payments in a short burst.'],
+  ['unusual-amount', 'Unusual amount', 'Compare a large payment with prior spend.'],
+  ['new-beneficiary', 'New beneficiary', 'Send funds to a first-time recipient.'],
+  ['repeated-failures', 'Repeated failures', 'Retry after several issuer declines.'],
+  ['region-change', 'Region change', 'Switch device and coarse region.'],
+  ['combined-risk', 'Combined risk', 'Combine a burst of payments with a new device, recipient and high amount.'],
 ] as const
 
 export function Simulator() {
@@ -66,21 +65,24 @@ export function Simulator() {
   }, [ids])
 
   return <>
-    <div className="scenarios">{scenarios.map(([id, title, description, Icon]) => <section className="panel scenario" key={id}>
-      <Icon size={22} aria-hidden="true"/><h2>{title}</h2><p>{description}</p>
-      <button type="button" disabled={action.busy} onClick={() => {
+    <p className="simulation-note">Choose a payment pattern. Each run adds synthetic payments to this ledger for review.</p>
+    <div className="scenarios">{scenarios.map(([id, title, description]) =>
+      <section className="scenario" key={id} aria-labelledby={'scenario-'+id}>
+      <div><h2 id={'scenario-'+id}>{title}</h2><p>{description}</p></div>
+      <button type="button" aria-label={'Run scenario, '+title} disabled={action.busy} onClick={() => {
         setScenario(id)
+        setIds([])
         void action.run(async () => {
           const response = await api<{ids: string[]}>('simulator/scenarios/' + id + '/run', {})
           setIds(response.ids)
         }, 'Scenario completed.')
-      }}>{action.busy && scenario === id ? 'Running…' : 'Run scenario'}<ArrowRight size={15}/></button>
+      }}>{action.busy && scenario === id ? 'Running…' : 'Run scenario'}</button>
     </section>)}</div>
     <p className="form-feedback" role="status">{action.message}</p>
     {ids.length > 0 && <div ref={result} tabIndex={-1}>
-      <Panel title="Generated payments" extra={<small>{ids.length} payments</small>}>
+      <Panel title="Generated payments" extra={<small>{scenarios.find(([id]) => id === scenario)?.[1]} ({ids.length})</small>}>
         <ul className="generated-list">{ids.map(id => <li key={id}><Link to={'/transactions/' + id}>
-          <span className="mono">{id}</span><ArrowUpRight size={15}/>
+          <span className="mono">{id}</span>
         </Link></li>)}</ul>
       </Panel>
     </div>}
@@ -90,6 +92,7 @@ export function Simulator() {
 export function Health({session}: {session: Session}) {
   const action = useAction()
   return <>
+    <div className="health-report">
     <Feed<{api:string; database:string; writable:boolean; latency?:{mean_ms:number;max_ms:number}; version:number; timestamp:number}> path="system-health">{data => <>
       <Tiles items={[
         ['API', data.api], ['Database', data.database],
@@ -97,7 +100,7 @@ export function Health({session}: {session: Session}) {
         ['Peak processing', data.latency ? data.latency.max_ms+' ms' : 'Unavailable'],
       ]}/>
       <Panel title="Processing engine">
-        <p role="status">{data.writable ? 'Database writes verified · version '+data.version : 'Database writes unavailable. New operations may fail.'}</p>
+        <p role="status">{data.writable ? 'Database writes verified on version '+data.version : 'Database writes unavailable. New operations may fail.'}</p>
         <small>Last checked {date(data.timestamp)}</small>
       </Panel>
     </>}</Feed>
@@ -106,7 +109,7 @@ export function Health({session}: {session: Session}) {
         <Panel title="Security alerts">{alerts.length ? <Table cols={['Time','Alert','Delivery']} rows={alerts.map(a => [date(a.at),a.message,a.delivery])}/> : <p>No alerts recorded.</p>}</Panel>}
       </Feed>
       <Feed<{valid:boolean;entries:number}> path="audit/integrity">{audit =>
-        <Panel title="Audit integrity"><p>{audit.valid ? 'Verified' : 'Integrity failure'} · {audit.entries} sealed entries</p></Panel>}
+        <Panel title="Audit integrity"><p>{audit.valid ? 'Verified' : 'Integrity failure'} ({audit.entries} sealed entries)</p></Panel>}
       </Feed>
       <Feed<{status:string;lastSuccess:number}> path="backups/status">{backup =>
         <Panel title="Encrypted backups"><p>{backup.status} {backup.lastSuccess ? date(backup.lastSuccess) : ''}</p>
@@ -117,6 +120,7 @@ export function Health({session}: {session: Session}) {
         </Panel>}
       </Feed>
     </>}
+    </div>
   </>
 }
 

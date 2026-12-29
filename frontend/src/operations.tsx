@@ -2,7 +2,7 @@ import {useRef, useState, type FormEvent} from 'react'
 import {Link, useParams, useLocation, useNavigate, useSearchParams} from 'react-router-dom'
 import {confirmIdentity, type Session} from './security'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {ArrowLeft, ArrowUpRight} from 'lucide-react'
+import {ArrowLeft} from 'lucide-react'
 import {Feed, Panel, Tag, Tiles, Payments, Table, Timeline} from './ui'
 import {type Detail, type Payment, type Case, api, date, fmt, cash} from './data'
 
@@ -117,7 +117,7 @@ function Outcome({detail}:{detail:Detail}) {
   const outcome = detail.events.find(e=>['CASE_FALSE_POSITIVE','CASE_CONFIRMED_SUSPICIOUS'].includes(e.kind))
   return <div className="outcome-line"><span>Analyst decision</span>
     <strong>{outcome ? fmt(outcome.kind.slice(5)) : detail.caseId ? 'Pending' : 'No visible decision'}</strong>
-    {outcome && <small>{outcome.actor} · {date(outcome.at_ms)}</small>}</div>
+    {outcome && <small>{outcome.actor} on {date(outcome.at_ms)}</small>}</div>
 }
 
 const paymentSteps: Record<string, string[]> = {
@@ -133,7 +133,7 @@ export function PaymentDetail({session}: {session: Session}) {
     return <>
       <div className="actions">
         <Link to={ "/transactions"+(location.state?.ledger ?? "") } state={{selected:id, filters:location.state?.filters}}><ArrowLeft size={15}/> Ledger</Link>
-        {detail.caseId && <Link to={'/cases/' + detail.caseId}>Open linked case <ArrowUpRight size={15}/></Link>}
+        {detail.caseId && <Link to={'/cases/' + detail.caseId}>Open linked case</Link>}
       </div>
       <p className="case-id mono">{id}</p>
       <Tiles items={[
@@ -148,7 +148,7 @@ export function PaymentDetail({session}: {session: Session}) {
       <Panel title="Lifecycle and audit"><Timeline rows={detail.events}/></Panel>
       {session.role === 'admin' && <div className="actions">
         {(paymentSteps[payment.state] ?? []).map(state => <button disabled={action.busy} key={state}
-          onClick={async () => await confirmIdentity(session, 'Confirm payment state change', payment.id + ' · ' + fmt(payment.state) + ' → ' + fmt(state)) && action.run(() => api('transactions/' + id + '/state', {state}), 'Payment updated.')}>
+          onClick={async () => await confirmIdentity(session, 'Confirm payment state change', payment.id + ', ' + fmt(payment.state) + ' → ' + fmt(state)) && action.run(() => api('transactions/' + id + '/state', {state}), 'Payment updated.')}>
           Mark {fmt(state)}
         </button>)}
         <span role="status">{action.message}</span>
@@ -228,7 +228,7 @@ function Investigation({record, session}: {record: Case; session: Session}) {
   }
 
   return <Panel title="Investigation">
-    <Link to={'/transactions/' + record.tx}>Inspect payment <ArrowUpRight size={14}/></Link>
+    <Link to={'/transactions/' + record.tx}>Inspect payment</Link>
     {record.status !== 'CLOSED' && <>
       <form className="actions" onSubmit={event => {
         event.preventDefault()
@@ -263,7 +263,7 @@ export function CaseDetail({session}: {session: Session}) {
         ['Status', fmt(record.status)], ['Priority', fmt(record.priority)],
         ['Assignee', record.assignee || 'Unassigned'], ['Risk score', detail.payment.score],
       ]}/>
-      <div className="thresholds"><strong>{cash(detail.payment)}</strong>Payment · {fmt(detail.payment.state)} <span>Automated · {fmt(detail.payment.decision)}</span></div>
+      <div className="thresholds"><strong>{cash(detail.payment)}</strong>Payment status {fmt(detail.payment.state)} <span>Automated decision {fmt(detail.payment.decision)}</span></div>
       <Outcome detail={detail}/>
       <div className="split case-work"><div><Investigation record={record} session={session}/>
         <EvidenceView detail={detail}/></div>

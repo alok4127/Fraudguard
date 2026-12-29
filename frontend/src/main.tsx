@@ -4,7 +4,7 @@ import {createRoot} from 'react-dom/client'
 import {BrowserRouter, Routes, Route, NavLink, Link, useLocation, Navigate} from 'react-router-dom'
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query'
 import {
-  ChevronLeft as RailChevron, Activity, ArrowLeftRight, ArrowRight, BarChart3, ChevronRight, FlaskConical,
+  ChevronLeft as RailChevron, Activity, ArrowLeftRight, BarChart3, FlaskConical,
   FolderOpen, HeartPulse, LayoutDashboard, LogOut, Menu, Monitor, Moon, Settings2,
   SlidersHorizontal, Sun, X, LockKeyhole, Eye, EyeOff,
 } from 'lucide-react'
@@ -102,7 +102,7 @@ function Login({done}: {done: (user: Session) => void}) {
           <button type="button" aria-label={visible?'Hide password':'Show password'} onClick={()=>reveal(!visible)}>{visible?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
         <label>Authenticator code{!mode?.localDemoLogin && ' (if enabled)'}<input name="otp" inputMode={mode?.localDemoLogin ? 'text' : 'numeric'} autoComplete="one-time-code" maxLength={6}/></label>
         {mode?.demo && mode.localDemoLogin && <small className="demo-help"><FlaskConical size={17}/><span>Local demo only. Enter <strong>admin</strong> in all three fields for administrator access.</span></small>}
-        <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<ArrowRight size={16}/></button>
+        <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         {error && <p role="alert">{error}</p>}
       </form>
     </div>
@@ -138,7 +138,8 @@ function Workspace({session, signedOut}: {session: Session; signedOut: () => voi
     if (previousPath.current === pathname) return
     previousPath.current = pathname
     setOpen(false)
-    main.current?.focus()
+    const target = main.current?.querySelector('h1') ?? main.current
+    target?.focus({preventScroll:true})
     window.scrollTo(0, 0)
   }, [pathname, title])
 
@@ -204,19 +205,20 @@ function Workspace({session, signedOut}: {session: Session; signedOut: () => voi
           aria-controls="workspace-nav" aria-expanded={open} aria-label={open ? 'Close navigation' : 'Open navigation'}>
           {open ? <X size={20}/> : <Menu size={20}/>}
         </button>
-        <div className="breadcrumb"><span>Workspace</span><ChevronRight size={13} aria-hidden="true"/>
-          {id && route ? <Link to={'/' + section}>{pageTitle}</Link> : <span>{pageTitle}</span>}
+        <div className="breadcrumb">
+          {id && route ? <Link to={'/' + section}>Back to {pageTitle.toLowerCase()}</Link> :
+            <span>{sections.find(group => group.routes.some(item => item.path === section))?.label}</span>}
         </div>
         <div className="top-actions">{demo && <span className="synthetic"><FlaskConical size={14}/>Synthetic data</span>}<Link to="/system-health"><StreamStatus/></Link><ThemeControl/></div>
       </header>
       <main id="main-content" ref={main} tabIndex={-1}>
         <div className="page" key={pathname}>
           <header className="heading">
-            <h1>{title}</h1>
+            <h1 tabIndex={-1}>{title}</h1>
             {section === 'overview' && (
               <div className="review-actions">
                 <Link className="primary review-high" to="/transactions?riskBand=HIGH&sort=risk">
-                  Review high-risk payments <ArrowRight size={16} aria-hidden="true"/>
+                  Review high-risk payments
                 </Link>
                 {demo && <Link className="primary run-demo" to="/simulator"><FlaskConical size={16} aria-hidden="true"/> Run simulation</Link>}
               </div>

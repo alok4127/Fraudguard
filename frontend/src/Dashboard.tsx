@@ -1,6 +1,6 @@
 import {useState, type KeyboardEvent} from 'react'
 import {Link} from 'react-router-dom'
-import {ArrowRight, Clock3, ArrowUpRight, FolderOpen, ShieldAlert, UserRound, ArrowLeftRight, ChevronRight} from 'lucide-react'
+import {Clock3, FolderOpen, ShieldAlert, UserRound, ArrowLeftRight, ChevronRight} from 'lucide-react'
 import {Feed, Panel, Score, Table, Tag} from './ui'
 import {type Overview, type Payment, fmt, pct, cash, date} from './data'
 
@@ -37,8 +37,8 @@ export function activityPoints(data: Overview, period: number) {
     return {
       bucket, time, total, flagged,
       label: (period === 0 ? seconds : clock).format(time)
-        + ' · ' + total.toLocaleString() + (total === 1 ? ' payment' : ' payments')
-        + ' · ' + flagged.toLocaleString() + ' flagged',
+        + ', ' + total.toLocaleString() + (total === 1 ? ' payment' : ' payments')
+        + ', ' + flagged.toLocaleString() + ' flagged',
     }
   })
 }
@@ -91,7 +91,7 @@ function Activity({data}: {data: Overview}) {
     {!lastPayment ? <div className="no-activity">
       <strong>No payments in this range</strong>
       {data.counts.total > 0 ? <>
-        {data.latest[0] && <small>Last payment · {date(data.latest[0].created_at)}</small>}
+        {data.latest[0] && <small>Last payment on {date(data.latest[0].created_at)}</small>}
         {wider >= 0 ? <button onClick={()=>choose(wider)}>Show {activityPeriods[wider].label}</button> : <Link to="/transactions">Browse older payments</Link>}
       </> : <small>Waiting for the first payment.</small>}
     </div> : <><div className="activity-chart">
@@ -130,7 +130,7 @@ function Distribution({data}: {data: Overview}) {
   const fill = total
     ? 'conic-gradient(var(--series) 0 ' + low + ', var(--warn) ' + low + ' ' + elevated + ', var(--red) ' + elevated + ' 100%)'
     : 'var(--line)'
-  return <Panel title="Risk distribution" extra={<small>All time · {total ? pct(data.counts.flagged/total) : "—"} flagged</small>}>
+  return <Panel title="Risk distribution" extra={<small>All time, {total ? pct(data.counts.flagged/total) : "—"} flagged</small>}>
     <div className="distribution">
       <div className="ring" style={{background: fill}}>
         {active && total>0 && <svg className="risk-arc" viewBox="0 0 100 100" aria-hidden="true">
@@ -172,7 +172,7 @@ function PaymentTrace({rows}: {rows: Payment[]}) {
         }}><span>Focus payment</span><span>Exit focus</span></button>}
     <div className="trace-head">
       <button type="button" disabled={index===0} onClick={()=>choose(rows[index-1].id)}>← Previous</button>
-      <Link className="mono" to={'/transactions/'+payment.id}>{payment.id.slice(0,11)} <ArrowUpRight size={13}/></Link>
+      <Link className="mono" to={'/transactions/'+payment.id}>{payment.id.slice(0,11)}</Link>
       <button type="button" disabled={index+1===rows.length} onClick={()=>choose(rows[index+1].id)}>Next →</button>
     </div>
     <div className="trace-route" key={payment.id} aria-live="polite">
@@ -186,7 +186,7 @@ function PaymentTrace({rows}: {rows: Payment[]}) {
     </div>
     <label>Payment {index+1} of {rows.length}
       <input type="range" min="0" max={rows.length-1} value={index} disabled={rows.length===1}
-        aria-label="Explore payments" aria-valuetext={payment.id+' · '+cash(payment)+' · '+fmt(payment.decision)}
+        aria-label="Explore payments" aria-valuetext={payment.id+', '+cash(payment)+', '+fmt(payment.decision)}
         onChange={e=>choose(rows[Number(e.target.value)].id)}/>
     </label>
   </details>
@@ -205,19 +205,21 @@ function Priorities({data}: {data:Desk}) {
             <Link className="mono" title={p.id} aria-label={'Transaction '+p.id} to={'/transactions/'+p.id}>{p.id.slice(0,11)}</Link>,
             <strong>{cash(p)}</strong>, <Score payment={p}/>, <Tag value={p.decision}/>,
             filter ? date(p.created_at) : <Link to={'/cases/'+data.priority[i].case_id}>
-              {data.priority[i].assignee || 'Unassigned'} <ArrowUpRight size={13}/></Link>,
+              {data.priority[i].assignee || 'Unassigned'}</Link>,
           ])}/> : <p className="empty">{filter ? 'No payments in this list.' : 'No visible cases awaiting a decision.'}</p>}
       </div>
       <div className="panel-foot"><small>{['Unresolved cases by score','Most recent reviews and declines','Most recent payments'][filter]}</small>
-        <Link to={filter ? '/transactions' : '/cases?view=unresolved'}>{filter ? 'View ledger' : 'View cases'} <ArrowRight size={14}/></Link></div>
+        <Link to={filter ? '/transactions' : '/cases?view=unresolved'}>{filter ? 'View ledger' : 'View cases'}</Link></div>
     </Panel>
-    <Panel title="Investigation queue" extra={<Link to="/cases">All cases <ArrowRight size={14}/></Link>}>
+    <Panel title="Investigation queue" extra={<Link to="/cases">All cases</Link>}>
       <div className="workload">{([
         ['waiting','Awaiting review',data.workload.waiting], ['pending','Decision pending',data.workload.pending],
         ['resolved','Ready to close',data.workload.resolved],
       ] as const).map(([key,label,count])=><Link key={key} to={'/cases?view='+key}>
-        <span>{label}</span><strong>{count.toLocaleString()}</strong><ChevronRight size={15}/></Link>)}</div>
-      <div className="panel-foot"><span>Risk declines · all time</span><Link to="/transactions?decision=DECLINE">{data.counts.declines.toLocaleString()} <ArrowRight size={14}/></Link></div>
+        <span className="queue-stage">{label}
+ <span className="queue-meter" aria-hidden="true"><span style={{width:100*count/Math.max(1,data.workload.waiting+data.workload.pending+data.workload.resolved)+'%'}} /></span>
+ </span><strong>{count.toLocaleString()}</strong></Link>)}</div>
+      <div className="panel-foot"><span>All-time risk declines</span><Link to="/transactions?decision=DECLINE">{data.counts.declines.toLocaleString()}</Link></div>
     </Panel>
   </div>
 }
@@ -232,7 +234,7 @@ function Signals({data}: {data:Desk}) {
     </Panel>
     <Panel title="Recent analyst decisions">
       {data.decisions.length ? data.decisions.map(row=><Link key={row.id} className="outcome" to={'/cases/'+row.id}>
-        {fmt(row.kind.slice(5))} <small>{row.actor} · {date(row.at_ms)}</small></Link>) : <p className="empty">No outcomes recorded for visible cases.</p>}
+        {fmt(row.kind.slice(5))} <small>{row.actor} on {date(row.at_ms)}</small></Link>) : <p className="empty">No outcomes recorded for visible cases.</p>}
     </Panel>
   </div>
 }
@@ -252,7 +254,7 @@ export function Dashboard({monitor = false}: {monitor?: boolean}) {
         ['Open cases', data.queue, '/cases', FolderOpen],
         ['Unassigned', data.workload.unassigned, '/cases?view=unassigned', UserRound],
       ] as const).map(([label,count,to,Icon])=><div key={label}>
-        <dt><Icon size={16}/><Link to={to}>{label}</Link></dt><dd>{count.toLocaleString()} <ArrowUpRight size={15}/></dd>
+        <dt><Icon size={16}/><Link to={to}>{label}</Link></dt><dd>{count.toLocaleString()}</dd>
       </div>)}
     </dl>
     {!monitor && <div className="desk-focus">
@@ -264,7 +266,7 @@ export function Dashboard({monitor = false}: {monitor?: boolean}) {
         {bands.map((band,i)=><i key={band} data-dim={bandsOpen && !!highlight && highlight !== band} style={{background:['var(--series)','var(--warn)','var(--red)'][i],width:100*(data.bands.find(b=>b.band===band)?.n??0)/(data.counts.total||1)+'%'}}/>)}
       </span>
       <button type="button" aria-expanded={bandsOpen} aria-controls="risk-band-list" onClick={() => {setHighlight(undefined); setBandsOpen(open => !open)}}>
-        {data.counts.total ? pct(data.counts.flagged/data.counts.total) + ' flagged' : 'No payments'} · All-time risk bands {bandsOpen ? '−' : '+'}
+        {data.counts.total ? pct(data.counts.flagged/data.counts.total) + ' flagged' : 'No payments'} / All-time risk bands {bandsOpen ? '−' : '+'}
       </button>
       <ul id="risk-band-list" hidden={!bandsOpen} aria-label="Payments by risk band, all time">
         {bands.map(band => {
@@ -273,7 +275,7 @@ export function Dashboard({monitor = false}: {monitor?: boolean}) {
             onPointerEnter={() => setHighlight(band)} onPointerLeave={() => setHighlight(undefined)}
             to={'/transactions?riskBand='+band+'&sort=risk'}>
             <span>{fmt(band)} risk</span><b>{n.toLocaleString()}</b>
-            <small>{data.counts.total ? pct(n/data.counts.total) : '—'}</small><ArrowUpRight size={14} aria-hidden="true"/>
+            <small>{data.counts.total ? pct(n/data.counts.total) : '—'}</small>
           </Link></li>
         })}
       </ul>

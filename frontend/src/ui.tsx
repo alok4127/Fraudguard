@@ -1,6 +1,6 @@
 import {useQuery} from '@tanstack/react-query'
 import {Link, useLocation} from 'react-router-dom'
-import {ArrowUpRight, RefreshCw} from 'lucide-react'
+import {RefreshCw} from 'lucide-react'
 import {api, cash, date, fmt, type Payment, type Entry} from './data'
 import {useRefreshInterval} from './preferences'
 import type {ReactNode} from 'react'
@@ -78,7 +78,7 @@ export function Payments({rows}: {rows: Payment[]}) {
     <Link className="mono" aria-label={'Transaction ' + payment.id} title={payment.id}
       aria-current={selected === payment.id ? 'true' : undefined}
       state={ledger ? {ledger:location.search, filters:location.state?.filters} : undefined}
-      to={'/transactions/' + payment.id}>{payment.id.slice(0, 11)} <ArrowUpRight size={13} aria-hidden="true"/></Link>,
+      to={'/transactions/' + payment.id}>{payment.id.slice(0, 11)}</Link>,
     payment.account_id, <strong>{cash(payment)}</strong>, <Score payment={payment}/>, <Tag value={payment.decision}/>, fmt(payment.state), date(payment.created_at),
   ])}/></div>
 }
@@ -86,6 +86,6 @@ export function Payments({rows}: {rows: Payment[]}) {
 export function Timeline({rows}: {rows: Entry[]}) {
   return <ol className="timeline">{rows.map(entry => <li key={entry.seq} className={entry.kind.startsWith('CASE_') ? 'case-event' : ''}>
     <strong>{fmt(entry.kind)}</strong><span>{entry.note}</span>
-    <small>{entry.actor} · <time dateTime={new Date(entry.at_ms).toISOString()}>{date(entry.at_ms)}</time></small>
+    <small>{entry.actor} on <time dateTime={new Date(entry.at_ms).toISOString()}>{date(entry.at_ms)}</time></small>
   </li>)}</ol>
 }

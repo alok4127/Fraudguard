@@ -159,7 +159,7 @@
 html {scroll-padding-block:80px 20px}
 .login {max-width:none; padding:0}
 .intro {background:var(--rail); border-bottom:4px solid var(--rail-accent)}
-.intro h1 {letter-spacing:-.05em; line-height:1.02}
+.intro h1 {letter-spacing:-.025em; line-height:1.02}
 .intro em {font-style:normal;color:var(--rail-accent)}
 .paths {display:block; width:100%; margin:7% 0 -6%}
 .login-side {padding:74px 24px 48px; background:var(--card)}
@@ -218,9 +218,6 @@ main {padding-top:24px}
 .workload {display:grid;flex:1}
 .workload a {display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); color:var(--ink);font-weight:500}
 .workload strong {margin-left:auto;font-size:21px}
-.workload a::before {content:"";width:4px;height:19px;border-radius:3px;background:var(--accent)}
-.workload a:nth-child(2)::before {background:var(--warn)}
-.workload a:last-child::before {background:var(--series)}
 .workload svg {color:var(--muted)}
 .workload a:hover {color:var(--accent); text-decoration:none}
 .signal {display:grid;grid-template-columns:95px minmax(0,1fr) 5ch;gap:12px;align-items:center;margin-block:10px;font-size:13px}
@@ -275,8 +272,6 @@ td a {display:inline-block;line-height:24px}
 .rule {flex-wrap:wrap}
 .rule > div {min-width:155px}
 .rule input[type=checkbox] {width:17px; height:17px}
-.scenario > svg {padding:8px;width:38px;height:38px;background:var(--raised);border-radius:8px}
-.scenario button {margin-top:10px}
 .scenario button svg,.workload svg,.metrics dd svg {transition:transform .16s ease-out}
 .scenario button:hover svg,.workload a:hover svg,.metrics div:hover dd svg {transform:translateX(3px)}
 .sensitive-dialog {transition:opacity .16s,transform .16s,display .16s allow-discrete,overlay .16s allow-discrete}
@@ -434,10 +429,10 @@ html[data-theme=dark] .shell .selector button[aria-pressed=true] {background:#34
  .risk-arc circle:last-child{animation:arcLight .24s ease-out}
  @keyframes arcLight{from{opacity:.28}to{opacity:1}}
  .triage:has(+.reports){animation:riskFocus .5s ease-out}
- .metrics dd{animation:riskFocus .55s ease-out backwards}
- .metrics div:nth-child(2) dd{animation-delay:.08s}
- .metrics div:nth-child(3) dd{animation-delay:.16s}
- .metrics div:last-child dd{animation-delay:.24s}
+
+
+
+
 }
 
 
@@ -502,7 +497,7 @@ html[data-theme=dark] .shell .selector button[aria-pressed=true] {background:#34
 .payment-trace:fullscreen{display:block;align-content:safe center}
 .payment-trace:fullscreen summary{display:none}
 .payment-trace:fullscreen .trace-route{margin-block:clamp(24px,10vh,130px)}
-.payment-trace:fullscreen .trace-route strong{font-size:clamp(20px,4.3vw,64px);letter-spacing:-.05em;padding-top:58px}
+.payment-trace:fullscreen .trace-route strong{font-size:clamp(20px,4.3vw,64px);letter-spacing:-.025em;padding-top:58px}
 .payment-trace:fullscreen .trace-route small{font-size:16px}
 .payment-trace:fullscreen .trace-head{margin-top:24px;font-size:18px}
 .payment-trace:fullscreen label{font-size:16px}
@@ -510,4 +505,46 @@ html[data-theme=dark] .shell .selector button[aria-pressed=true] {background:#34
 @media(prefers-reduced-motion:no-preference){
  @keyframes focusEntry{from{opacity:.2;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
  .payment-trace:fullscreen>*{animation:focusEntry .32s ease-out}
+}
+.workload .queue-stage{flex:1;min-width:0}
+.queue-meter,.queue-meter span{display:block;height:4px;border-radius:2px}
+.queue-meter{margin-top:.55rem;background:var(--line)}
+.queue-meter span{background:var(--series)}
+.workload strong,.metrics dd{font-variant-numeric:tabular-nums;letter-spacing:-.015em}
+.workload a:is(:hover,:focus-visible) .queue-stage,.metrics a:is(:focus-visible,:hover),.panel-foot a,.panel-head a{ text-decoration:underline;text-underline-offset:4px}
+@media(prefers-reduced-motion:no-preference){.queue-meter span{transition:width .28s ease}}
+/* A single list keeps each simulation next to its effect on the ledger. */
+.simulation-note {max-width:70ch;color:var(--muted);margin:0 0 1rem}
+.page .scenarios {display:block;border-block:1px solid var(--line)}
+.page .scenario {display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 0}
+.page .scenario + .scenario {border-top:1px solid var(--line)}
+.page .scenario h2 {font-size:1rem;line-height:1.4;letter-spacing:normal;margin:0}
+.page .scenario p {margin:.25rem 0 0;max-width:65ch}
+.page .scenario button {flex:none;margin:0}
+.page .scenario:focus-within h2 {text-decoration:underline;text-underline-offset:.25em}
+.health-report > .panel {border:0;border-bottom:1px solid var(--line);background:transparent;border-radius:0;box-shadow:none;margin:0;padding:1.15rem 0}
+@media(max-width:540px){
+ .page .scenario {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.65rem}
+ .page .scenario p {font-size:.875rem}
+ .page .scenario button {font-size:.875rem;padding-inline:.55rem}
+}
+
+/* Keep the risk series and warning colours independent of the sage surfaces. */
+@media screen {
+  :root {
+    --rail-shading: linear-gradient(165deg,#eef4e9,#b7cfb4);
+    --workspace-shading: linear-gradient(150deg,#b7cfb4,#f7f8f6 53%);
+    --panel-shading: linear-gradient(130deg,#fff,#eef5ea);
+  }
+  html[data-theme=dark] {
+    --rail-shading: linear-gradient(165deg,#273f2b,#263d2c);
+    --workspace-shading: linear-gradient(150deg,#263d2c,#101311 53%);
+    --panel-shading: linear-gradient(130deg,#202322,#1a2a20);
+  }
+  #workspace-nav { background-image:var(--rail-shading) }
+  .shell main { background-image:var(--workspace-shading) }
+  .shell :is(section.panel,dl.metrics) { background-image:var(--panel-shading) }
+  #workspace-nav nav a[aria-current=page] {
+    background:var(--accent); color:var(--on-accent); border-color:var(--accent)
+  }
 }
