@@ -589,3 +589,12 @@ html[data-theme=dark] .shell .selector button[aria-pressed=true] {background:#34
   .shell dl.metrics > div:nth-child(2) a {font-weight:680}
   .shell dl.metrics > div:is(:hover,:focus-within) a {text-decoration:underline;text-underline-offset:4px}
 }
+
+/* Keep the payment decision in focus until the analyst needs the queue. */
+.split.triage {grid-template-columns:minmax(0,1fr)}
+.triage .queue-details {padding:0 4px;border-block:1px solid var(--line)}
+.triage .queue-details summary {cursor:pointer;font-weight:600;padding:16px 0}
+.triage .queue-details[open] {padding-bottom:12px}
+@media(min-width:820px){
+  .queue-details .workload {grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+}

@@ -2,7 +2,9 @@
 
 Investigate a simulated payment from its first risk signal to a recorded analyst decision. The console shows which rules fired and how much each contributed.
 
-[Watch the recorded demo](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webm) · [Full-size screenshot](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webp) · [Portfolio](https://alokramtekeportfolio.vercel.app/#fraudguard) · [Automated checks](https://github.com/alok4127/Fraudguard/actions/workflows/ci.yml)
+In the default $8,900 example, amount (+35), velocity (+30), device (+15) and a new beneficiary (+12) add up to 92. The default rules send 43–79 for review and decline at 80 or above. The analyst still investigates the resulting case. The guided demo uses these default weights and keeps all actions in memory.
+
+[Reconstruct the sample score](https://alokramtekeportfolio.vercel.app/demos/fraudguard/) · [Watch the recorded demo](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webm) · [Full-size screenshot](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webp) · [Portfolio](https://alokramtekeportfolio.vercel.app/#fraudguard) · [Automated checks](https://github.com/alok4127/Fraudguard/actions/workflows/ci.yml)
 
 [![FraudGuard payment activity, risk distribution and review queue](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webp)](https://alokramtekeportfolio.vercel.app/assets/demos/fraudguard.webm)
 

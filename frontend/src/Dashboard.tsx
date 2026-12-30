@@ -211,7 +211,9 @@ function Priorities({data}: {data:Desk}) {
       <div className="panel-foot"><small>{['Unresolved cases by score','Most recent reviews and declines','Most recent payments'][filter]}</small>
         <Link to={filter ? '/transactions' : '/cases?view=unresolved'}>{filter ? 'View ledger' : 'View cases'}</Link></div>
     </Panel>
-    <Panel title="Investigation queue" extra={<Link to="/cases">All cases</Link>}>
+    <details className="queue-details">
+      <summary>Investigation queue · {data.workload.waiting.toLocaleString()} awaiting review</summary>
+      <Link to="/cases">All cases</Link>
       <div className="workload">{([
         ['waiting','Awaiting review',data.workload.waiting], ['pending','Decision pending',data.workload.pending],
         ['resolved','Ready to close',data.workload.resolved],
@@ -220,7 +222,7 @@ function Priorities({data}: {data:Desk}) {
  <span className="queue-meter" aria-hidden="true"><span style={{width:100*count/Math.max(1,data.workload.waiting+data.workload.pending+data.workload.resolved)+'%'}} /></span>
  </span><strong>{count.toLocaleString()}</strong></Link>)}</div>
       <div className="panel-foot"><span>All-time risk declines</span><Link to="/transactions?decision=DECLINE">{data.counts.declines.toLocaleString()}</Link></div>
-    </Panel>
+    </details>
   </div>
 }
 
