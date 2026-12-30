@@ -568,3 +568,24 @@ html[data-theme=dark] .shell .selector button[aria-pressed=true] {background:#34
     background-image:linear-gradient(150deg,color-mix(in srgb,var(--rail-end) 55%,var(--card)),var(--card) 65%);
   }
 }
+
+/* Prioritise review over demo controls. The red count still links to high-risk payments. */
+@media screen and (min-width:1080px) {
+  .shell .heading .review-actions {display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap}
+  .shell .heading .review-actions .review-high {display:inline-flex;align-items:center;min-height:44px}
+  .shell .heading .review-actions .run-demo {
+    color:var(--ink);background:transparent;border:0;box-shadow:none;padding-inline:0;
+    font-weight:550;text-decoration:underline;text-underline-offset:4px
+  }
+  .shell .heading .run-demo svg {display:none}
+  .shell dl.metrics {grid-template-columns:1fr 1.2fr 1fr 1fr;gap:0;padding-block:0;overflow:visible}
+  .shell dl.metrics > div {display:flex;flex-direction:column;justify-content:center;padding-block:1.15rem;container-type:inline-size}
+  .shell dl.metrics > div:nth-child(2) {background:color-mix(in srgb,var(--danger) 6%,transparent)}
+  .shell dl.metrics dt {margin-bottom:.35rem;font-size:.93rem}
+  .shell dl.metrics dt svg {display:none}
+  .shell dl.metrics dt a {color:var(--ink)}
+  .shell dl.metrics dd {font-size:clamp(1.6rem,17cqi,2.25rem);line-height:1.1}
+  .shell dl.metrics > div:nth-child(2) dd {font-size:clamp(2.25rem,21cqi,3.35rem);letter-spacing:-.035em}
+  .shell dl.metrics > div:nth-child(2) a {font-weight:680}
+  .shell dl.metrics > div:is(:hover,:focus-within) a {text-decoration:underline;text-underline-offset:4px}
+}
