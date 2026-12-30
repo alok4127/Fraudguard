@@ -532,19 +532,39 @@ html[data-theme=dark] .shell .selector button[aria-pressed=true] {background:#34
 /* Keep the risk series and warning colours independent of the sage surfaces. */
 @media screen {
   :root {
-    --rail-shading: linear-gradient(165deg,#eef4e9,#b7cfb4);
+    --rail-start:#eef4e9;
+    --rail-end:#b7cfb4;
+    --rail-shading: linear-gradient(165deg,var(--rail-start),var(--rail-end));
     --workspace-shading: linear-gradient(150deg,#b7cfb4,#f7f8f6 53%);
     --panel-shading: linear-gradient(130deg,#fff,#eef5ea);
   }
   html[data-theme=dark] {
-    --rail-shading: linear-gradient(165deg,#273f2b,#263d2c);
+    --rail-start:#273f2b;
+    --rail-end:#263d2c;
     --workspace-shading: linear-gradient(150deg,#263d2c,#101311 53%);
     --panel-shading: linear-gradient(130deg,#202322,#1a2a20);
   }
   #workspace-nav { background-image:var(--rail-shading) }
   .shell main { background-image:var(--workspace-shading) }
   .shell :is(section.panel,dl.metrics) { background-image:var(--panel-shading) }
+  #workspace-nav nav a[aria-current=page] svg {color:currentColor}
   #workspace-nav nav a[aria-current=page] {
     background:var(--accent); color:var(--on-accent); border-color:var(--accent)
+  }
+}
+
+/* A continuous sage frame around the desktop workspace. */
+@media screen and (min-width:861px) {
+  #workspace-nav {
+    background-image:linear-gradient(to bottom,var(--rail-start) 58px,var(--rail-end));
+    border-right-color:transparent;
+  }
+  .shell .top {
+    background:linear-gradient(to right,var(--rail-start),var(--panel-edge));
+    border-bottom-color:var(--rail-line);
+    --panel-edge:color-mix(in srgb,var(--rail-start) 54%,var(--card));
+  }
+  .shell main {
+    background-image:linear-gradient(150deg,color-mix(in srgb,var(--rail-end) 55%,var(--card)),var(--card) 65%);
   }
 }
