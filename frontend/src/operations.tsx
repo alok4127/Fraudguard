@@ -97,6 +97,11 @@ export function Transactions() {
   </>
 }
 
+function observedValue(value: string) {
+  const multiple = /^(\d+(?:\.\d+)?)x$/i.exec(value)
+  return multiple ? Number(multiple[1]).toFixed(2) + '×' : value
+}
+
 function EvidenceView({detail}: {detail: Detail}) {
   const {assessment, evidence} = detail.risk
   const sum = evidence.reduce((total,signal)=>total+signal.weight,0)
@@ -106,7 +111,7 @@ function EvidenceView({detail}: {detail: Detail}) {
       {sum>100 && <span>{sum} points capped at 100</span>}</div>
     {evidence.length ? evidence.map(signal=><div className="evidence" key={signal.rule_id}>
       <div><strong>{fmt(signal.rule_id)}</strong><small>{signal.explanation}</small></div>
-      <div><small>Observed</small>{signal.observed}</div>
+      <div title={signal.observed}><small>Observed</small>{observedValue(signal.observed)}</div>
       <div><small>Threshold</small>{signal.threshold_value}</div>
       <div><small>Weight +{signal.weight}</small><span className="meter" aria-hidden="true"><i style={{width:signal.weight+'%'}}/></span></div>
     </div>) : <p className="empty">No scoring rules were triggered.</p>}
@@ -141,10 +146,10 @@ export function PaymentDetail({session}: {session: Session}) {
         ['Automated decision', fmt(payment.decision)], ['Payment state', fmt(payment.state)],
       ]}/>
       <Outcome detail={detail}/>
+      <EvidenceView detail={detail}/>
       <Panel title="Payment context"><Table cols={['Account', 'Instrument', 'Beneficiary', 'Device', 'Region', 'Received']}
         rows={[[payment.account_id, payment.instrument_id, payment.beneficiary, payment.device, payment.region, date(payment.created_at)]]}/>
       </Panel>
-      <EvidenceView detail={detail}/>
       <Panel title="Lifecycle and audit"><Timeline rows={detail.events}/></Panel>
       {session.role === 'admin' && <div className="actions">
         {(paymentSteps[payment.state] ?? []).map(state => <button disabled={action.busy} key={state}

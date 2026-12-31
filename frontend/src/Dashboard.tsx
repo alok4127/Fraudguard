@@ -162,8 +162,8 @@ function PaymentTrace({rows}: {rows: Payment[]}) {
   const index = Math.max(0, rows.findIndex(row => row.id === chosen))
   const payment = rows[index]
   if (!payment) return null
-  return <details className="payment-trace">
-    <summary>Trace a payment</summary>
+  return <details className="payment-trace" open>
+    <summary><span>Trace a payment</span><span>Show payment list</span></summary>
         {typeof document !== 'undefined' && document.fullscreenEnabled && <button type="button" className="focus-object" onClick={event=>{
           const panel = event.currentTarget.closest<HTMLElement>('.payment-trace')
           if (!panel) return
@@ -176,13 +176,21 @@ function PaymentTrace({rows}: {rows: Payment[]}) {
       <button type="button" disabled={index+1===rows.length} onClick={()=>choose(rows[index+1].id)}>Next →</button>
     </div>
     <div className="trace-route" key={payment.id} aria-live="polite">
-      <div><small>Payment</small><strong>{cash(payment)}</strong><small>{payment.region}</small></div>
-      <div><small>Risk score</small><strong>{payment.score}</strong><small>{fmt(payment.band)} risk</small></div>
-      <div><small>Decision</small><strong>{fmt(payment.decision)}</strong><small>Automated</small></div>
-      <svg viewBox="0 0 300 25" preserveAspectRatio="none" aria-hidden="true">
-        <path pathLength="1" d="M50 12 H90 L93 7 L96 18 L99 12 H197 L201 4 L205 19 L208 12 H250"
-          stroke="currentColor" strokeWidth="1.5" fill="none"/>
-      </svg>
+      <div className="slip-amount">
+        <small>{payment.currency} · {payment.region}</small>
+        <strong>{cash(payment)}</strong>
+        <small>{date(payment.created_at)}</small>
+      </div>
+      <div className="slip-risk">
+        <small>{fmt(payment.band)} risk</small>
+        <strong>{payment.score}<small> / 100</small></strong>
+        <span className="score-track" aria-hidden="true"><i style={{width:payment.score+'%'}}/></span>
+      </div>
+      <div className="slip-decision">
+        <small>Automated decision</small>
+        <strong>{fmt(payment.decision)}</strong>
+        <Link to={'/transactions/'+payment.id}>Inspect evidence →</Link>
+      </div>
     </div>
     <label>Payment {index+1} of {rows.length}
       <input type="range" min="0" max={rows.length-1} value={index} disabled={rows.length===1}
@@ -249,19 +257,9 @@ export function Dashboard({monitor = false}: {monitor?: boolean}) {
   return <Feed<Desk> path="risk/overview" freshness={data => ({
     time: data.asOf, simulator: data.simulationEnabled,
   })}>{data => <>
-    <dl className="tiles metrics">
-      {([
-        ['Transactions', data.counts.total, '/transactions', ArrowLeftRight],
-        ['High risk', data.bands.find(b=>b.band==='HIGH')?.n ?? 0, '/transactions?riskBand=HIGH&sort=risk', ShieldAlert],
-        ['Open cases', data.queue, '/cases', FolderOpen],
-        ['Unassigned', data.workload.unassigned, '/cases?view=unassigned', UserRound],
-      ] as const).map(([label,count,to,Icon])=><div key={label}>
-        <dt><Icon size={16}/><Link to={to}>{label}</Link></dt><dd>{count.toLocaleString()}</dd>
-      </div>)}
-    </dl>
     {!monitor && <div className="desk-focus">
       <div role="group" aria-label="Show first">
-        <button aria-pressed={!inspect} onClick={()=>setInspect(false)}>Case queue</button>
+        <button aria-pressed={!inspect} onClick={()=>setInspect(false)}>Review payments</button>
         <button aria-pressed={inspect} onClick={()=>setInspect(true)}>Risk breakdown</button>
       </div>
       <span className="risk-track" aria-hidden="true">
@@ -283,6 +281,16 @@ export function Dashboard({monitor = false}: {monitor?: boolean}) {
       </ul>
     </div>}
     {!monitor && !inspect && <Priorities key="cases" data={data}/>}
+    <dl className="tiles metrics ledger-totals" aria-label="Ledger totals">
+      {([
+        ['Transactions', data.counts.total, '/transactions', ArrowLeftRight],
+        ['High risk', data.bands.find(b=>b.band==='HIGH')?.n ?? 0, '/transactions?riskBand=HIGH&sort=risk', ShieldAlert],
+        ['Open cases', data.queue, '/cases', FolderOpen],
+        ['Unassigned', data.workload.unassigned, '/cases?view=unassigned', UserRound],
+      ] as const).map(([label,count,to,Icon])=><div key={label}>
+        <dt><Icon size={16}/><Link to={to}>{label}</Link></dt><dd>{count.toLocaleString()}</dd>
+      </div>)}
+    </dl>
     <div key="reports" className={'split reports'+(inspect?' inspect-risk':'')}><Activity data={data}/><Distribution data={data}/></div>
     {!monitor && inspect && <Priorities key="cases" data={data}/>}
     <Signals data={data}/>
