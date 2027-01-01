@@ -648,3 +648,20 @@ html[data-theme=dark] .shell .selector button[aria-pressed=true] {background:#34
  .shell .desk-focus {margin-bottom:8px}
  .shell .payment-trace summary {padding-block:7px}
 }
+
+/* Keep the desktop grid intact while phone users can reveal advanced fields. */
+.search { --filter-gap: 12px; gap: var(--filter-gap); }
+.search .filter-toggle { display: none; }
+#payment-filters { display: contents; }
+@media (max-width: 700px) {
+  .filters.search { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .search .filter-toggle { display: flex; grid-column: 1/-1; justify-content: space-between; }
+  .search .filter-toggle::after { content: '+'; }
+  .search .filter-toggle[aria-expanded=true]::after { content: '−'; }
+  .filter-toggle[aria-expanded=false] + #payment-filters { display: none; }
+  .search #payment-filters label { grid-column: auto; }
+  .search #payment-filters label:has(input[type=date]) { grid-column: 1/-1; }
+}
+@media (max-width: 360px) {
+  .search #payment-filters label { grid-column: 1/-1; }
+}

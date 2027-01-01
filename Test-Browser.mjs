@@ -15,7 +15,9 @@ const chrome = process.env.FG_BROWSER || [
 ].find(existsSync)
 assert.ok(chrome, 'Set FG_BROWSER to a Chrome or Edge executable')
 const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'java') : 'java'
-const jar = 'backend/target/desktop/fraudguard-1.0.0.jar'
+const jar = process.platform === 'win32'
+  ? 'backend/target/desktop/fraudguard-1.0.0.jar'
+  : 'backend/target/fraudguard-1.0.0.jar'
 assert.ok(existsSync(jar), 'Build FraudGuard and run this check from the project root')
 
 async function waitFor(probe, description, timeout = 15_000) {
@@ -64,7 +66,7 @@ try {
     output.on('data', buffer => {logs = (logs + buffer.toString()).slice(-4500)})
   }
   browser = spawn(chrome, [
-    '--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-gpu',
+    '--headless', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-gpu',
     '--remote-debugging-port=0', '--user-data-dir=' + root, 'about:blank',
   ], {windowsHide: true, stdio: ['ignore', 'ignore', 'pipe']})
   let browserError

@@ -23,3 +23,5 @@ jobs:
       - run: npm test --prefix frontend
       - run: npm run build --prefix frontend
       - run: mvn -B -ntp -f backend/pom.xml verify
+      - name: Verify the packaged payment and case workflows in an isolated browser
+        run: FG_BROWSER="$(command -v google-chrome)" node Test-Browser.mjs --desktop

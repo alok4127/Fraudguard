@@ -60,9 +60,16 @@ export function Transactions() {
     setError('')
     navigate('/transactions',{state:{filters:next}})
   }
+  const [expandedKey, setExpandedKey] = useState<string>()
+  const advancedCount = Object.entries(filters).filter(([key,value]) =>
+    ['status','decision','riskBand','currency','min','max','from','to','sort'].includes(key)
+    && value && !(key === 'sort' && value === 'newest')).length
+  const advancedOpen = expandedKey === location.key
   function applyFilters(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string,string>
+    if ((values.min && values.max && Number(values.min)>Number(values.max)) ||
+        (values.from && values.to && values.from>values.to)) setExpandedKey(location.key)
     if (values.min && values.max && Number(values.min)>Number(values.max)) return setError('Minimum amount exceeds maximum.')
     if (values.from && values.to && values.from>values.to) return setError('Start date follows end date.')
     update({...values,q:values.q.trim()})
@@ -70,6 +77,11 @@ export function Transactions() {
   return <>
     <form key={location.key} className="filters search" onSubmit={applyFilters} onReset={()=>update({})}>
       <label>Search<input name="q" type="search" maxLength={64} defaultValue={filters.q} placeholder="Transaction or account"/></label>
+      <button className="filter-toggle" type="button" aria-controls="payment-filters" aria-expanded={advancedOpen}
+        onClick={() => setExpandedKey(advancedOpen ? undefined : location.key)}>
+        {advancedOpen ? 'Hide filters' : 'More filters'}{advancedCount > 0 ? ' (' + advancedCount + ')' : ''}
+      </button>
+      <div id="payment-filters" onInvalidCapture={() => setExpandedKey(location.key)}>
       {paymentFilters.map(([name, label, values]) => <label key={name}>{label}<select name={name} defaultValue={filters[name]}>
         <option value="">All</option>{values.map(value => <option key={value} value={value}>{name === 'currency' ? value : fmt(value)}</option>)}
       </select></label>)}
@@ -81,6 +93,7 @@ export function Transactions() {
       <label>Max amount<input type="number" name="max" defaultValue={filters.max} min="0" step="0.01"/></label>
       <label>From<input type="date" name="from" defaultValue={filters.from}/></label>
       <label>To<input type="date" name="to" defaultValue={filters.to}/></label>
+      </div>
       <button className="primary">Apply filters</button><button type="reset">Clear</button>
       {error && <p role="alert">{error}</p>}
     </form>

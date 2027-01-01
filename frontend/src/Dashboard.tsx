@@ -62,15 +62,18 @@ export function widerPeriod(data: Overview, current: number) {
 }
 
 function Activity({data}: {data: Overview}) {
+  const recorded = document.documentElement.hasAttribute('data-portfolio-demo')
+  const lastRecorded = recorded ? data.latest[0]?.created_at : undefined
+  const snapshot = lastRecorded ? {...data, asOf: lastRecorded} : data
   const [period, setPeriod] = useState(3)
   const [selected, select] = useState<number>()
   const [focused, focus] = useState<number>()
   const [hovered, hover] = useState<number>()
-  const points = activityPoints(data, period)
+  const points = activityPoints(snapshot, period)
   const max = Math.max(4, Math.ceil(Math.max(...points.map(point => point.total)) / 4) * 4)
   const latest = points[points.length - 1]
   const lastPayment = [...points].reverse().find(point => point.total > 0)
-  const wider = lastPayment ? -1 : widerPeriod(data, period)
+  const wider = lastPayment ? -1 : widerPeriod(snapshot, period)
   const active = points.find(point => point.bucket === (hovered ?? focused ?? selected))
   const current = active ?? lastPayment ?? latest
   const tabStop = points.find(point => point.bucket === (focused ?? selected)) ?? current
@@ -85,6 +88,7 @@ function Activity({data}: {data: Overview}) {
 
   return <Panel title="Transaction activity" extra={<Selector label="Chart period"
     options={activityPeriods.map(item => item.label)} selected={period} choose={choose}/>}>
+    {lastRecorded && <small>Recorded window ending {date(lastRecorded)}</small>}
     <div className="chartkey">
       <span>Allowed</span><span>Flagged</span><small>{activityPeriods[period].resolution}</small>
     </div>
