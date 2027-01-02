@@ -665,3 +665,7 @@ html[data-theme=dark] .shell .selector button[aria-pressed=true] {background:#34
 @media (max-width: 360px) {
   .search #payment-filters label { grid-column: 1/-1; }
 }
+.trace-compare{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;font-size:14px;line-height:1.5}
+.trace-compare button{background:none;color:inherit;border:0;padding:0;min-height:44px;text-decoration:underline;text-underline-offset:4px}
+.trace-compare span{flex:1 1 200px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.trace-compare span:empty{display:none}

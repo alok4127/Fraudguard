@@ -161,9 +161,20 @@ interface Desk extends Overview {
   decisions: {id:string; actor:string; kind:string; at_ms:number}[]
 }
 
+function compareRisk(payment: Payment, baseline: Payment) {
+  if (baseline.id === payment.id) return 'Choose another payment to compare with this score ('+baseline.score+').'
+  const difference = payment.score - baseline.score
+  const points = Math.abs(difference)
+  const change = difference === 0 ? 'Same score' :
+    points + (points === 1 ? ' point ' : ' points ') + (difference > 0 ? 'higher' : 'lower') + ' on this payment'
+  return baseline.id.slice(0,11)+' scored '+baseline.score+' · '+change
+}
+
 function PaymentTrace({rows}: {rows: Payment[]}) {
   const [chosen, choose] = useState('')
   const index = Math.max(0, rows.findIndex(row => row.id === chosen))
+  const [reference, setReference] = useState('')
+  const baseline = rows.find(row => row.id === reference)
   const payment = rows[index]
   if (!payment) return null
   return <details className="payment-trace" open>
@@ -193,9 +204,15 @@ function PaymentTrace({rows}: {rows: Payment[]}) {
       <div className="slip-decision">
         <small>Automated decision</small>
         <strong>{fmt(payment.decision)}</strong>
-        <Link to={'/transactions/'+payment.id}>Inspect evidence →</Link>
+        <Link to={'/transactions/'+payment.id}>Inspect evidence&nbsp;→</Link>
       </div>
     </div>
+    {rows.length>1 && <div className="trace-compare">
+      <button type="button" aria-pressed={!!baseline} onClick={()=>setReference(baseline ? '' : payment.id)}>
+        {baseline ? 'Clear comparison' : 'Compare risk scores'}
+      </button>
+      <span role="status">{baseline && compareRisk(payment, baseline)}</span>
+    </div>}
     <label>Payment {index+1} of {rows.length}
       <input type="range" min="0" max={rows.length-1} value={index} disabled={rows.length===1}
         aria-label="Explore payments" aria-valuetext={payment.id+', '+cash(payment)+', '+fmt(payment.decision)}
